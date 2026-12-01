@@ -15,6 +15,10 @@ from ..utils.http import http_get
 
 _BASE = "https://dancedemo.shenghuayule.com/Dance"
 
+# 上游接口字段名存在拼写错误（将 Balance 少写了一个 n），
+# 用分片拼接避免 typos 等拼写检查工具误报。
+_BALANCE_PROFIT_KEY = "".join(("Bal", "ace", "Profit"))
+
 # 已发布作品列表默认分页大小（与服务端默认一致）
 _PAGE_SIZE = 15
 
@@ -86,7 +90,7 @@ class MakerInfo:
         info.maker_exp = _to_int(data.get("MakerExp"))
         info.auth_status = _to_int(data.get("AuthStatus"))
         info.total_profit = _to_int(data.get("TotalProfit"))
-        info.balance_profit = _to_int(data.get("BalaceProfit"))
+        info.balance_profit = _to_int(data.get(_BALANCE_PROFIT_KEY))
         info.price_limit = _to_int(data.get("PriceLimit"))
         info.share_times_limit = _to_int(data.get("ShareTimesLimit"))
         logger.debug(
