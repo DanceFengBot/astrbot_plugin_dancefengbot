@@ -14,14 +14,14 @@
 
 from __future__ import annotations
 
-import ctypes
 import os
-import platform
 import sys
 import time
-from dataclasses import dataclass
-from datetime import datetime, timedelta
+import ctypes
+import platform
 from pathlib import Path
+from datetime import datetime, timedelta
+from dataclasses import dataclass
 
 try:  # Python 3.11+ 内置
     import tomllib
@@ -30,7 +30,7 @@ except ModuleNotFoundError:  # pragma: no cover - 低版本 Python 兜底
 
 try:  # 可选依赖：装了就用，没装走系统原生实现
     import psutil  # type: ignore
-except Exception:  # noqa: BLE001
+except Exception:
     psutil = None
 
 # 插件加载时刻：没有 psutil 时用它近似「项目启动时间」
@@ -79,7 +79,7 @@ def _windows_memory() -> tuple[int, int] | None:
             return None
         total = int(status.ullTotalPhys)
         return total - int(status.ullAvailPhys), total
-    except Exception:  # noqa: BLE001
+    except Exception:
         return None
 
 
@@ -91,15 +91,13 @@ def _windows_cpu_times() -> tuple[int, int] | None:
         idle = _FileTime()
         kernel = _FileTime()
         user = _FileTime()
-        ok = ctypes.windll.kernel32.GetSystemTimes(
-            ctypes.byref(idle), ctypes.byref(kernel), ctypes.byref(user)
-        )
+        ok = ctypes.windll.kernel32.GetSystemTimes(ctypes.byref(idle), ctypes.byref(kernel), ctypes.byref(user))
         if not ok:
             return None
         idle_value = _filetime_value(idle)
         total = _filetime_value(kernel) + _filetime_value(user)
         return total - idle_value, total
-    except Exception:  # noqa: BLE001
+    except Exception:
         return None
 
 
@@ -123,7 +121,7 @@ def _windows_process_start() -> float | None:
         if not ok:
             return None
         return _filetime_value(creation) / 10_000_000 - _FILETIME_EPOCH_DELTA
-    except Exception:  # noqa: BLE001
+    except Exception:
         return None
 
 
@@ -185,7 +183,7 @@ def cpu_percent(interval: float = 0.3) -> float | None:
     if psutil is not None:
         try:
             return float(psutil.cpu_percent(interval=interval))
-        except Exception:  # noqa: BLE001
+        except Exception:
             pass
 
     sampler = None
@@ -217,7 +215,7 @@ def memory_usage() -> tuple[int, int] | None:
         try:
             memory = psutil.virtual_memory()
             return int(memory.total - memory.available), int(memory.total)
-        except Exception:  # noqa: BLE001
+        except Exception:
             pass
     if os.name == "nt":
         return _windows_memory()
@@ -231,7 +229,7 @@ def process_uptime_seconds() -> float:
     if psutil is not None:
         try:
             return max(0.0, time.time() - psutil.Process().create_time())
-        except Exception:  # noqa: BLE001
+        except Exception:
             pass
     if os.name == "nt":
         started = _windows_process_start()
@@ -260,7 +258,7 @@ def software_version() -> str:
         return "未知"
     try:
         data = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
-    except Exception:  # noqa: BLE001
+    except Exception:
         return "未知"
     project = data.get("project") or {}
     return str(project.get("version") or "未知")
@@ -326,10 +324,7 @@ class ServerStatus:
             memory_text = "不可用"
         else:
             percent = self.memory_used * 100.0 / self.memory_total
-            memory_text = (
-                f"{percent:.1f}%（{format_bytes(self.memory_used)}"
-                f" / {format_bytes(self.memory_total)}）"
-            )
+            memory_text = f"{percent:.1f}%（{format_bytes(self.memory_used)} / {format_bytes(self.memory_total)}）"
 
         offset = self.now.astimezone().utcoffset() or timedelta(0)
         total_minutes = int(offset.total_seconds() // 60)

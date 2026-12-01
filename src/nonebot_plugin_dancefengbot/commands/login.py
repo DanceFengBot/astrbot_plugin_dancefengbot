@@ -3,26 +3,24 @@
 from __future__ import annotations
 
 from nonebot import on_command, on_fullmatch
-from nonebot.adapters.onebot.v11 import Message, MessageSegment
-from nonebot.adapters.onebot.v11.event import GroupMessageEvent, PrivateMessageEvent
+from nonebot.params import Arg, CommandArg, ArgPlainText
 from nonebot.matcher import Matcher
-from nonebot.params import Arg, ArgPlainText, CommandArg
+from nonebot.adapters.onebot.v11 import Message, MessageSegment
+from nonebot.adapters.onebot.v11.event import PrivateMessageEvent
 
 from .. import store
-from ..api.machine import Machine
-from ..api.phone_login import PhoneLoginBuilder
 from ..deps import (
-    generated_image_segment,
-    group_rule,
+    to_thread,
     private_rule,
     resolve_token,
-    to_thread,
+    generated_image_segment,
 )
 from ..token import TokenBuilder
 from ..utils import logger
 from ..utils.http import get_bytes_from_url
+from ..api.machine import Machine
 from ..utils.tencent import qr_decode_tencent
-
+from ..api.phone_login import PhoneLoginBuilder
 
 # ---------------------------------------------------------------- 二维码登录
 dc_login = on_fullmatch(("登录", "舞立方登录"), rule=private_rule, priority=5, block=True)
@@ -49,8 +47,8 @@ async def _dc_login(event: PrivateMessageEvent, matcher: Matcher) -> None:
     logger.debug(f"[二维码登录] 二维码图片已就绪，{len(qr_bytes)} 字节，已发送给 QQ={qq}")
 
     await matcher.send(
-        MessageSegment.text("🤗快用微信扫码，在五分钟内登录上吧~") +
-        generated_image_segment(qr_bytes, "LoginQrcode", qq)
+        MessageSegment.text("🤗快用微信扫码，在五分钟内登录上吧~")
+        + generated_image_segment(qr_bytes, "LoginQrcode", qq)
     )
 
     store.log_status.add(qq)
@@ -63,8 +61,7 @@ async def _dc_login(event: PrivateMessageEvent, matcher: Matcher) -> None:
             store.user_tokens_map[qq] = token
             logger.info(f"[二维码登录] QQ={qq} 登录成功，userId={token.user_id}")
             await matcher.send(
-                f"登录成功啦~(●'◡'●)\n你的ID是：{token.user_id}\n\n"
-                "⭐要是账号不匹配的话，重新发送登录就好了"
+                f"登录成功啦~(●'◡'●)\n你的ID是：{token.user_id}\n\n⭐要是账号不匹配的话，重新发送登录就好了"
             )
             await matcher.send("欢迎加入机器人的QQ群聊：908659951。")
     finally:
@@ -89,21 +86,16 @@ async def _dc_logout(event: PrivateMessageEvent, matcher: Matcher) -> None:
 
 
 # ---------------------------------------------------------------- 手机号登录
-phone_login = on_command(
-    "手机号登录", aliases={"验证码登录"}, rule=private_rule, priority=5, block=True
-)
+phone_login = on_command("手机号登录", aliases={"验证码登录"}, rule=private_rule, priority=5, block=True)
 
 
 @phone_login.handle()
-async def _phone_login_start(
-    event: PrivateMessageEvent, matcher: Matcher, args: Message = CommandArg()
-) -> None:
+async def _phone_login_start(event: PrivateMessageEvent, matcher: Matcher, args: Message = CommandArg()) -> None:
     number = args.extract_plain_text().strip()
     logger.info(f"[手机号登录] 收到登录请求：QQ={event.user_id}")
     if not number:
         await matcher.finish(
-            "格式：手机号登录 (手机号)\n例：手机号登录 100xxxx0000\n"
-            "“手机号登录“和(手机号)之间是有空格的。"
+            "格式：手机号登录 (手机号)\n例：手机号登录 100xxxx0000\n“手机号登录“和(手机号)之间是有空格的。"
         )
 
     builder = PhoneLoginBuilder(number)
@@ -122,9 +114,7 @@ async def _phone_login_start(
 
 
 @phone_login.got("graph_code")
-async def _phone_login_graph(
-    matcher: Matcher, graph_code: str = ArgPlainText("graph_code")
-) -> None:
+async def _phone_login_graph(matcher: Matcher, graph_code: str = ArgPlainText("graph_code")) -> None:
     builder: PhoneLoginBuilder = matcher.state["builder"]
     text = graph_code.strip()
     if text == "取消":
@@ -132,18 +122,12 @@ async def _phone_login_graph(
         await matcher.finish("登录已取消")
     if not await to_thread(builder.get_sms_code, text):
         logger.warning("[手机号登录] 图形验证码校验未通过")
-        await matcher.reject_arg(
-            "graph_code", "图形验证码错误，重新发送\n*如需要取消登录请发送“取消”"
-        )
-    await matcher.send(
-        "很棒，你不是一只猫娘！\n验证码已发出，请及时查收并直接发送给舞小枫"
-    )
+        await matcher.reject_arg("graph_code", "图形验证码错误，重新发送\n*如需要取消登录请发送“取消”")
+    await matcher.send("很棒，你不是一只猫娘！\n验证码已发出，请及时查收并直接发送给舞小枫")
 
 
 @phone_login.got("sms_code")
-async def _phone_login_sms(
-    matcher: Matcher, sms_code: str = ArgPlainText("sms_code")
-) -> None:
+async def _phone_login_sms(matcher: Matcher, sms_code: str = ArgPlainText("sms_code")) -> None:
     builder: PhoneLoginBuilder = matcher.state["builder"]
     text = sms_code.strip()
     if text == "取消":
@@ -152,14 +136,10 @@ async def _phone_login_sms(
     token = await to_thread(builder.login, text)
     if token is None:
         logger.warning("[手机号登录] 短信验证码校验未通过")
-        await matcher.reject_arg(
-            "sms_code", "验证码错误，重新发送\n*如需要取消登录请发送“取消”"
-        )
+        await matcher.reject_arg("sms_code", "验证码错误，重新发送\n*如需要取消登录请发送“取消”")
 
     store.user_tokens_map[matcher.state["qq"]] = token
-    logger.info(
-        f"[手机号登录] QQ={matcher.state['qq']} 登录成功，userId={token.user_id}"
-    )
+    logger.info(f"[手机号登录] QQ={matcher.state['qq']} 登录成功，userId={token.user_id}")
     await matcher.finish(
         f"登录成功啦~(●'◡'●)\n你的ID是：{token.user_id}\n\n"
         "⭐要是账号不匹配的话，重新登录就好了\n\n"
@@ -178,9 +158,7 @@ async def _borrow_group(matcher: Matcher) -> None:
 
 
 # @borrow_user.handle()
-async def _borrow_user_start(
-    event: PrivateMessageEvent, matcher: Matcher, args: Message = CommandArg()
-) -> None:
+async def _borrow_user_start(event: PrivateMessageEvent, matcher: Matcher, args: Message = CommandArg()) -> None:
     friend_qq = args.extract_plain_text().strip()
     if not friend_qq:
         await matcher.finish("格式：借号 (QQ号)")
@@ -195,9 +173,7 @@ async def _borrow_user_start(
         return
 
     matcher.state["token"] = token
-    await matcher.send(
-        MessageSegment.text("请在3分钟之内发送机台二维码图片哦！\n一定要清楚才好！")
-    )
+    await matcher.send(MessageSegment.text("请在3分钟之内发送机台二维码图片哦！\n一定要清楚才好！"))
 
 
 # @borrow_user.got("qr")
@@ -223,9 +199,7 @@ async def _borrow_user_qr(matcher: Matcher, msg: Message = Arg("qr")) -> None:
 
 
 # @machine_login.handle()
-async def _machine_login(
-    event, matcher: Matcher, args: Message = CommandArg()
-) -> None:
+async def _machine_login(event, matcher: Matcher, args: Message = CommandArg()) -> None:
     link = args.extract_plain_text().strip()
     if not link:
         await matcher.send("请在QQ扫码后复制链接\n格式：机台登录/jt (链接)")

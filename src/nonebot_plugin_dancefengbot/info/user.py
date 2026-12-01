@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from ..token import Token
 from ..utils import logger
-from ..utils.http import http_get
 from .status import InfoStatus
+from ..utils.http import http_get
 
 _BASE = "https://dancedemo.shenghuayule.com/Dance"
 
@@ -99,17 +99,11 @@ class UserInfo:
                         user_info.headimg_url = o.get("HeadimgURL", "")
                         user_info.lv_ratio = o.get("LvRatio", 0)
                         user_info.city_name = o.get("Region", "")
-                        logger.debug(
-                            f"[个人信息] 搜索命中：名称={user_info.user_name} "
-                            f"战力={user_info.lv_ratio}"
-                        )
+                        logger.debug(f"[个人信息] 搜索命中：名称={user_info.user_name} 战力={user_info.lv_ratio}")
                     else:
                         logger.warning(f"[个人信息] 搜索接口未命中 id={id}")
-                except Exception as exc:  # noqa: BLE001
-                    logger.error(
-                        f"[个人信息] 搜索接口响应解析失败：{exc}；"
-                        f"内容（前 200 字符）：{search.text[:200]}"
-                    )
+                except Exception as exc:
+                    logger.error(f"[个人信息] 搜索接口响应解析失败：{exc}；内容（前 200 字符）：{search.text[:200]}")
             else:
                 logger.error(f"[个人信息] 搜索接口请求失败：id={id}")
             user_info.status = InfoStatus.PRIVATE
@@ -122,10 +116,7 @@ class UserInfo:
             return user_info
 
         parsed = _parse_user_info(text)
-        logger.debug(
-            f"[个人信息] id={id} 查询成功：名称={parsed.user_name or '-'} "
-            f"战力={parsed.lv_ratio}"
-        )
+        logger.debug(f"[个人信息] id={id} 查询成功：名称={parsed.user_name or '-'} 战力={parsed.lv_ratio}")
         return parsed
 
 
@@ -143,10 +134,8 @@ def _parse_user_info(text: str) -> UserInfo:
     u = UserInfo()
     try:
         data = json.loads(text)
-    except Exception as exc:  # noqa: BLE001
-        logger.error(
-            f"[个人信息] 响应不是合法 JSON：{exc}；内容（前 200 字符）：{text[:200]}"
-        )
+    except Exception as exc:
+        logger.error(f"[个人信息] 响应不是合法 JSON：{exc}；内容（前 200 字符）：{text[:200]}")
         return UserInfo.get_null()
     u.user_id = data.get("UserID", 0)
     u.music_score = data.get("MusicScore", 0)

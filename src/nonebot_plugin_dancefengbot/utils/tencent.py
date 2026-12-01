@@ -5,14 +5,14 @@
 
 from __future__ import annotations
 
-import hashlib
 import hmac
 import json
 import time
+import hashlib
 
-from ..config import api_keys
 from . import logger
 from .http import http_post
+from ..config import api_keys
 
 _SERVICE = "ocr"
 _HOST = "ocr.tencentcloudapi.com"
@@ -55,21 +55,16 @@ def qr_decode_tencent(img_url: str) -> str:
     algorithm = "TC3-HMAC-SHA256"
     credential_scope = f"{date}/{_SERVICE}/tc3_request"
     hashed_canonical = hashlib.sha256(canonical_request.encode("utf-8")).hexdigest()
-    string_to_sign = (
-        f"{algorithm}\n{timestamp}\n{credential_scope}\n{hashed_canonical}"
-    )
+    string_to_sign = f"{algorithm}\n{timestamp}\n{credential_scope}\n{hashed_canonical}"
 
     # 3. 计算签名
     secret_date = _sign(("TC3" + secret_key).encode("utf-8"), date)
     secret_service = _sign(secret_date, _SERVICE)
     secret_signing = _sign(secret_service, "tc3_request")
-    signature = hmac.new(
-        secret_signing, string_to_sign.encode("utf-8"), hashlib.sha256
-    ).hexdigest()
+    signature = hmac.new(secret_signing, string_to_sign.encode("utf-8"), hashlib.sha256).hexdigest()
 
     authorization = (
-        f"{algorithm} Credential={secret_id}/{credential_scope}, "
-        f"SignedHeaders={signed_headers}, Signature={signature}"
+        f"{algorithm} Credential={secret_id}/{credential_scope}, SignedHeaders={signed_headers}, Signature={signature}"
     )
 
     headers = {
@@ -92,25 +87,18 @@ def qr_decode_tencent(img_url: str) -> str:
         logger.error("[二维码识别] 腾讯 OCR 请求失败")
         return ""
     if resp.status_code != 200:
-        logger.error(
-            f"[二维码识别] 腾讯 OCR 返回状态码 {resp.status_code}：{resp.text[:200]}"
-        )
+        logger.error(f"[二维码识别] 腾讯 OCR 返回状态码 {resp.status_code}：{resp.text[:200]}")
         return ""
     try:
         data = resp.json()
-    except Exception as exc:  # noqa: BLE001
-        logger.error(
-            f"[二维码识别] 响应解析失败：{exc}；内容（前 200 字符）：{resp.text[:200]}"
-        )
+    except Exception as exc:
+        logger.error(f"[二维码识别] 响应解析失败：{exc}；内容（前 200 字符）：{resp.text[:200]}")
         return ""
 
     response = data.get("Response", {})
     if response.get("Error"):
         error = response["Error"]
-        logger.error(
-            f"[二维码识别] 腾讯 OCR 业务错误："
-            f"{error.get('Code')} - {error.get('Message')}"
-        )
+        logger.error(f"[二维码识别] 腾讯 OCR 业务错误：{error.get('Code')} - {error.get('Message')}")
         return ""
     results = response.get("CodeResults") or []
     if not results:

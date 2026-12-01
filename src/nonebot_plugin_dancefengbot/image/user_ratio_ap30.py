@@ -2,23 +2,23 @@
 
 from __future__ import annotations
 
-from ..api.lv_ratio_history import LvRatioHistory
+from ..token import Token
+from ..utils import logger
+from .common import (
+    BLACK,
+    INFO_FONT,
+    TextEffect,
+    get_last_ratio,
+    draw_music_grid,
+    get_ratio_comment,
+    prepare_ratio_card,
+)
 from ..ratio.calculator import (
     average,
     get_all_rank_list,
     get_sub_ap30_list,
 )
-from ..token import Token
-from ..utils import logger
-from .common import (
-    INFO_FONT,
-    BLACK,
-    TextEffect,
-    draw_music_grid,
-    get_last_ratio,
-    get_ratio_comment,
-    prepare_ratio_card,
-)
+from ..api.lv_ratio_history import LvRatioHistory
 
 
 class UserRatioAP30Image:
@@ -37,17 +37,8 @@ class UserRatioAP30Image:
 
         last = get_last_ratio(ratio_list, info)
         avg1 = average(ap30_list)
-        logger.debug(
-            f"[AP30图] userId={token.user_id} AP30={len(ap30_list)}首 "
-            f"平均战力={avg1:.4f}"
-        )
-        extra = (
-            f"上次战力：{last}\n"
-            f"AP-30 战力：{avg1:.4f}\n"
-            + get_ratio_comment(lv_ratio)
-        )
-        drawer.font(INFO_FONT).color(BLACK).draw_text(
-            extra, 720, 160, TextEffect().set_space_height(-6)
-        )
+        logger.debug(f"[AP30图] userId={token.user_id} AP30={len(ap30_list)}首 平均战力={avg1:.4f}")
+        extra = f"上次战力：{last}\nAP-30 战力：{avg1:.4f}\n" + get_ratio_comment(lv_ratio)
+        drawer.font(INFO_FONT).color(BLACK).draw_text(extra, 720, 160, TextEffect().set_space_height(-6))
         drawer.dispose()
         return drawer.get_image_bytes("png")

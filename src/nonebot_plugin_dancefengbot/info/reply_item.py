@@ -32,11 +32,8 @@ class ReplyItem:
             return item
         try:
             arr = resp.json()
-        except Exception as exc:  # noqa: BLE001
-            logger.error(
-                f"[回复文本项统计] 响应解析失败：{exc}；"
-                f"内容（前 200 字符）：{resp.text[:200]}"
-            )
+        except Exception as exc:
+            logger.error(f"[回复文本项统计] 响应解析失败：{exc}；内容（前 200 字符）：{resp.text[:200]}")
             return item
         logger.debug(f"[回复文本项统计] 共 {len(arr)} 项原始数据")
         for e in arr:
@@ -58,10 +55,7 @@ class ReplyItem:
                 elif type_ == 10:
                     item.added_coins = int(content)
             except (ValueError, TypeError) as exc:
-                logger.debug(
-                    f"[回复文本项统计] 跳过无法解析的项 type={type_} "
-                    f"content={content!r}：{exc}"
-                )
+                logger.debug(f"[回复文本项统计] 跳过无法解析的项 type={type_} content={content!r}：{exc}")
                 continue
         logger.debug(f"[回复文本项统计] 解析结果：{item}")
         return item

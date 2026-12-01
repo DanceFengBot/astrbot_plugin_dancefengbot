@@ -7,11 +7,10 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Optional
 
-from .config import CONFIG_PATH
 from .token import Token, TokenBuilder
 from .utils import logger
+from .config import CONFIG_PATH
 
 # QQ 号（字符串） -> Token，与 Java 端 HashMap<Long, Token> 一致（键为 QQ 号）
 user_tokens_map: dict[str, Token] = {}
@@ -24,9 +23,7 @@ USER_TOKENS_FILE: Path = CONFIG_PATH / "UserTokens.json"
 
 def load_tokens(refresh: bool = False) -> dict[str, Token]:
     """从磁盘加载 Token，可选择同时刷新。"""
-    logger.debug(
-        f"[Token存储] 从 {USER_TOKENS_FILE} 加载 Token（refresh={refresh}）"
-    )
+    logger.debug(f"[Token存储] 从 {USER_TOKENS_FILE} 加载 Token（refresh={refresh}）")
     tokens = TokenBuilder.tokens_from_file(USER_TOKENS_FILE, refreshing=refresh)
     logger.info(f"[Token存储] 加载完成，共 {len(tokens)} 条")
     return tokens
@@ -39,6 +36,6 @@ def save_tokens() -> int:
     return len(user_tokens_map)
 
 
-def get_token(qq: str | int) -> Optional[Token]:
+def get_token(qq: str | int) -> Token | None:
     """按 QQ 号取 Token。"""
     return user_tokens_map.get(str(qq))

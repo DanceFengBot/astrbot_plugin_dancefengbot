@@ -8,8 +8,8 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 from ..utils import logger
+from .effect import TextEffect, ImageEffect
 from ..utils.http import get_bytes_from_url
-from .effect import ImageEffect, TextEffect
 
 BLACK = (0, 0, 0)
 WHITE = (255, 255, 255)
@@ -26,9 +26,7 @@ def make_round_corner(img: Image.Image, arc_w: int, arc_h: int) -> Image.Image:
     mask = Image.new("L", img.size, 0)
     md = ImageDraw.Draw(mask)
     radius = max(1, round(min(arc_w, arc_h) / 2))
-    md.rounded_rectangle(
-        [0, 0, img.size[0] - 1, img.size[1] - 1], radius=radius, fill=255
-    )
+    md.rounded_rectangle([0, 0, img.size[0] - 1, img.size[1] - 1], radius=radius, fill=255)
     out = Image.new("RGBA", img.size, (0, 0, 0, 0))
     out.paste(img, (0, 0), mask)
     return out
@@ -50,7 +48,7 @@ def read_image(source: str | None) -> Image.Image | None:
         if p.exists():
             try:
                 return Image.open(p).convert("RGBA")
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 logger.error(f"[图片读取] 本地图片打开失败：{p} | {exc}")
                 return None
         data = get_bytes_from_url(CDN_BASE + "/" + s)
@@ -59,7 +57,7 @@ def read_image(source: str | None) -> Image.Image | None:
         return None
     try:
         return Image.open(io.BytesIO(data)).convert("RGBA")
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         logger.error(f"[图片读取] 图片解码失败：{s} | {exc}")
         return None
 
@@ -133,7 +131,7 @@ class ImageDrawer:
         if effect is not None:
             img = make_round_corner(img, effect.arc_w, effect.arc_h)
         if width is not None and height is not None:
-            img = img.resize((width, height), Image.LANCZOS)
+            img = img.resize((width, height), Image.Resampling.LANCZOS)
         img = img.convert("RGBA")
         self.image.paste(img, (x, y), img)
         return self

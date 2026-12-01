@@ -2,25 +2,25 @@
 
 from __future__ import annotations
 
-import asyncio
 import time
-from datetime import datetime
+import asyncio
 from pathlib import Path
+from datetime import datetime
 
 from nonebot import get_driver
+from nonebot.rule import Rule
+from nonebot.matcher import Matcher
 from nonebot.adapters.onebot.v11 import (
-    GroupMessageEvent,
     MessageEvent,
     MessageSegment,
+    GroupMessageEvent,
     PrivateMessageEvent,
 )
-from nonebot.matcher import Matcher
-from nonebot.rule import Rule
 
 from . import store
-from .config import ADMINS, CONFIG_PATH
 from .token import Token
 from .utils import logger
+from .config import ADMINS, CONFIG_PATH
 
 ON_NO_LOGIN = '好像还没有登录诶(´。＿。｀)\n私信发送"登录"一起来玩吧！'
 ON_INVALID = "小枫看到登录身份过期了💦\n重新私信登录恢复吧💦"
@@ -88,9 +88,7 @@ def _today_stamp() -> str:
     return datetime.now().strftime(_DATE_FORMAT)
 
 
-def save_generated_image(
-    image_bytes: bytes, method: str, qq: str | int, ext: str = "png"
-) -> Path:
+def save_generated_image(image_bytes: bytes, method: str, qq: str | int, ext: str = "png") -> Path:
     """把代码生成的图片保存到 ``DcConfig/cache`` 目录。
 
     文件名为 ``<操作>_<QQ号>_<日期>.<ext>``，日期格式为 ``YYYYMMDD``，
@@ -104,9 +102,7 @@ def save_generated_image(
     return path
 
 
-def generated_image_segment(
-    image_bytes: bytes, method: str, qq: str | int, ext: str = "png"
-) -> MessageSegment:
+def generated_image_segment(image_bytes: bytes, method: str, qq: str | int, ext: str = "png") -> MessageSegment:
     """把生成的图片存入 ``DcConfig/cache`` 后，以源文件（本地文件路径）形式发送。"""
     path = save_generated_image(image_bytes, method, qq, ext)
     return MessageSegment.image(path.resolve().as_uri())
@@ -135,10 +131,7 @@ def clear_cache(keep_current_day: bool = False) -> int:
             removed += 1
         except OSError as exc:
             logger.warning(f"[缓存清理] 删除失败：{item} | {exc}")
-    logger.info(
-        f"[缓存清理] 已清理 {removed} 个缓存图片"
-        f"{'（保留当天缓存）' if keep_current_day else ''}：{CACHE_DIR}"
-    )
+    logger.info(f"[缓存清理] 已清理 {removed} 个缓存图片{'（保留当天缓存）' if keep_current_day else ''}：{CACHE_DIR}")
     return removed
 
 

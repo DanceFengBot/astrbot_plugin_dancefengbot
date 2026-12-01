@@ -29,11 +29,8 @@ class LvRatioHistory:
             return []
         try:
             arr = json.loads(resp.text)
-        except Exception as exc:  # noqa: BLE001
-            logger.error(
-                f"[历史战力] 响应解析失败：{exc}；"
-                f"内容（前 200 字符）：{resp.text[:200]}"
-            )
+        except Exception as exc:
+            logger.error(f"[历史战力] 响应解析失败：{exc}；内容（前 200 字符）：{resp.text[:200]}")
             return []
         if not isinstance(arr, list):
             logger.warning(f"[历史战力] 响应不是数组，类型={type(arr).__name__}")
@@ -45,7 +42,7 @@ class LvRatioHistory:
                 dt = _parse_time(log_time)
                 ratio = int(o.get("LvRatio", 0))
                 result.append(LvRatioHistory(dt, ratio))
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 logger.error(f"[历史战力] 单条记录解析失败：{exc}；原始数据={o}")
                 return []
         logger.debug(f"[历史战力] 共 {len(result)} 条记录")

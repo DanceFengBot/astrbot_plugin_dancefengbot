@@ -28,6 +28,5 @@ class RankMusicInfo(RecordedMusicInfo):
 
     def __repr__(self) -> str:
         return (
-            f"RankMusicInfo(difficulty={self.difficulty}, level={self.level}, "
-            f"acc={self.accuracy}, ratio={self.ratio})"
+            f"RankMusicInfo(difficulty={self.difficulty}, level={self.level}, acc={self.accuracy}, ratio={self.ratio})"
         )

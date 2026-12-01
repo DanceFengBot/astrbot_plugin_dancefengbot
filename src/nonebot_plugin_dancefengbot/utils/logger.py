@@ -32,9 +32,9 @@ from __future__ import annotations
 
 import os
 import sys
-from datetime import datetime
+from typing import Any, cast
 from pathlib import Path
-from typing import Any, Optional
+from datetime import datetime
 
 # 环境变量开关：设置 DANCEFENG_DEBUG=0 时关闭插件调试输出
 _DEBUG_ENV = "DANCEFENG_DEBUG"
@@ -59,21 +59,11 @@ _MODULE_PREFIX = "DanceFengBot-Python"
 
 # 插件 sink 的格式：与 NoneBot 默认格式一致，名称取自 ``{name}``
 # （本 sink 只接收本插件的记录，因此 {name} 一定是本插件模块，可安全用于过滤与展示）
-_CONSOLE_FORMAT = (
-    "<g>{time:MM-DD HH:mm:ss}</g> "
-    "[<lvl>{level}</lvl>] "
-    "<c><u>{name}</u></c> | "
-    "{message}"
-)
+_CONSOLE_FORMAT = "<g>{time:MM-DD HH:mm:ss}</g> [<lvl>{level}</lvl>] <c><u>{name}</u></c> | {message}"
 
 # 文件 sink 的格式：纯文本、不带上色标记，便于检索与长期保存
 # （function 取真实的日志调用方；导出函数名 ``_call`` 无信息量，故不展示）
-_FILE_FORMAT = (
-    "{time:YYYY-MM-DD HH:mm:ss.SSS} "
-    "[{level: <8}] "
-    "{name} | "
-    "{message}"
-)
+_FILE_FORMAT = "{time:YYYY-MM-DD HH:mm:ss.SSS} [{level: <8}] {name} | {message}"
 
 # 敏感查询参数（出现即掩码）
 _SENSITIVE_KEYS: tuple[str, ...] = (
@@ -107,16 +97,16 @@ FILE_LOG_ENABLED: bool = _env_flag(_LOG_DIR_ENV, True)
 _plugin_logger: Any = None
 
 # 内部状态：索引 0 保存插件控制台 sink 的 id，索引 1 保存文件 sink 的 id
-_internal_holder: list[Optional[int]] = [None, None]
+_internal_holder: list[int | None] = [None, None]
 
 # 文件 sink 的日志目录（解析后缓存；None 表示未解析或已关闭）
-_log_dir_cache: Optional[Path] = None
+_log_dir_cache: Path | None = None
 
 # 目录创建失败时只提示一次，避免刷屏
 _log_dir_warned = False
 
 
-def resolve_log_dir() -> Optional[Path]:
+def resolve_log_dir() -> Path | None:
     """解析日志目录，默认 ``<当前工作目录>/logs``。
 
     * 环境变量 ``DANCEFENG_LOG_DIR`` 可指定任意目录；
@@ -133,12 +123,12 @@ def resolve_log_dir() -> Optional[Path]:
     path = Path(raw) if raw else Path("./logs")
     try:
         path = path.expanduser().resolve()
-    except Exception:  # noqa: BLE001  # 解析失败时退回相对路径
+    except Exception:  # 解析失败时退回相对路径
         path = Path("./logs")
     return path
 
 
-def current_log_file() -> Optional[Path]:
+def current_log_file() -> Path | None:
     """返回当前日期对应的日志文件路径（``logs/YYYY-MM-DD.log``）。"""
     log_dir = resolve_log_dir()
     if log_dir is None:
@@ -152,18 +142,14 @@ def _ensure_log_dir(path: Path) -> bool:
     try:
         path.mkdir(parents=True, exist_ok=True)
         return True
-    except Exception as exc:  # noqa: BLE001  # 目录不可写不应影响机器人运行
+    except Exception as exc:  # 目录不可写不应影响机器人运行
         if not _log_dir_warned:
             _log_dir_warned = True
-            print(
-                f"[DanceFengBot] 日志目录不可用，已跳过文件日志：{path} | "
-                f"{type(exc).__name__}: {exc}",
-                file=sys.stderr,
-            )
+            sys.stderr.write(f"[DanceFengBot] 日志目录不可用，已跳过文件日志：{path} | {type(exc).__name__}: {exc}\n")
         return False
 
 
-def setup_file_sink() -> Optional[Path]:
+def setup_file_sink() -> Path | None:
     """把所有日志按日期写入 ``./logs/YYYY-MM-DD.log``。
 
     * 记录**全部**日志（NoneBot 的消息收发、事件、适配器、uvicorn、apscheduler
@@ -185,10 +171,10 @@ def setup_file_sink() -> Optional[Path]:
         from loguru import logger as _loguru_logger
         from nonebot.log import default_filter
 
-        sink_id = _loguru_logger.add(
+        sink_id = cast(Any, _loguru_logger).add(
             log_dir / _LOG_FILE_FORMAT,
             level=0,
-            filter=_make_file_filter(default_filter),
+            filter=cast(Any, _make_file_filter(default_filter)),
             format=_FILE_FORMAT,
             # 按天轮转：每天 0 点开新文件；文件名中的 {time:YYYY-MM-DD} 随之更新
             rotation="00:00",
@@ -201,11 +187,10 @@ def setup_file_sink() -> Optional[Path]:
             diagnose=False,
             colorize=False,
         )
-    except Exception as exc:  # noqa: BLE001  # 文件日志失败不应影响启动
+    except Exception as exc:  # 文件日志失败不应影响启动
         if not _log_dir_warned:
-            print(
-                f"[DanceFengBot] 文件日志注册失败，已跳过：{type(exc).__name__}: {exc}",
-                file=sys.stderr,
+            sys.stderr.write(
+                f"[DanceFengBot] 文件日志注册失败，已跳过：{type(exc).__name__}: {exc}\n",
             )
         return None
 
@@ -226,7 +211,7 @@ def _make_file_filter(orig_filter):
     def _filter(record: dict) -> bool:
         try:
             return bool(orig_filter(record))
-        except Exception:  # noqa: BLE001  # 过滤条件异常时保持放行
+        except Exception:  # 过滤条件异常时保持放行
             return True
 
     return _filter
@@ -253,7 +238,7 @@ def _plugin_record_filter(record: dict) -> bool:
     return name.startswith(_MODULE_PREFIX) or name == PLUGIN_LOG_NAME
 
 
-def _install_plugin_dedup(plugin_sink_id: Optional[int]) -> list[int]:
+def _install_plugin_dedup(plugin_sink_id: int | None) -> list[int]:
     """让 NoneBot 原有 sink 忽略本插件日志，交给插件 sink 独占输出。
 
     只在插件 sink 注册成功时调用。做法是包装其它 sink 现有的 ``filter``：
@@ -269,7 +254,7 @@ def _install_plugin_dedup(plugin_sink_id: Optional[int]) -> list[int]:
     from loguru import logger as _loguru_logger
 
     wrapped: list[int] = []
-    for sink_id, handler in list(_loguru_logger._core.handlers.items()):
+    for sink_id, handler in list(cast(Any, _loguru_logger)._core.handlers.items()):
         # 排除插件自己的控制台 sink 与文件 sink。注意 loguru 的 Handler 重载了
         # __eq__（按 id 比较），不能用 ``handler in [...]`` 判断，必须按 sink id 判断
         if sink_id in (
@@ -296,7 +281,7 @@ def _install_plugin_dedup(plugin_sink_id: Optional[int]) -> list[int]:
                     return True
                 try:
                     return bool(orig(record))
-                except Exception:  # noqa: BLE001  # 原 filter 异常时保持放行
+                except Exception:  # 原 filter 异常时保持放行
                     return True
 
             _wrapped._dancefeng_wrapped = True  # type: ignore[attr-defined]
@@ -304,7 +289,7 @@ def _install_plugin_dedup(plugin_sink_id: Optional[int]) -> list[int]:
 
         try:
             handler._filter = _make_wrapped(original)
-        except Exception:  # noqa: BLE001  # loguru 内部结构变化时放弃去重
+        except Exception:  # loguru 内部结构变化时放弃去重
             continue
         wrapped.append(sink_id)
     return wrapped
@@ -314,11 +299,11 @@ def _stdout_supports_color() -> bool:
     """仅在真实终端上启用 ANSI 颜色，重定向到文件时不写入转义序列。"""
     try:
         return bool(sys.stdout.isatty())
-    except Exception:  # noqa: BLE001  # 某些包装过的 stdout 没有 isatty
+    except Exception:  # 某些包装过的 stdout 没有 isatty
         return False
 
 
-def setup_console_sink() -> Optional[int]:
+def setup_console_sink() -> int | None:
     """为插件调试信息追加一个控制台 sink，**保留 NoneBot 原有日志**。
 
     NoneBot 的 sink 受 ``config.log_level``（默认 INFO）过滤，DEBUG 级调试信息
@@ -340,16 +325,16 @@ def setup_console_sink() -> Optional[int]:
     try:
         from loguru import logger as _loguru_logger
 
-        sink_id = _loguru_logger.add(
+        sink_id = cast(Any, _loguru_logger).add(
             sys.stdout,
             level=_resolve_level(),
-            filter=_plugin_record_filter,
+            filter=cast(Any, _plugin_record_filter),
             format=_CONSOLE_FORMAT,
             colorize=_stdout_supports_color(),
             diagnose=False,
             enqueue=False,
         )
-    except Exception:  # noqa: BLE001  # 日志配置失败不应影响启动
+    except Exception:  # 日志配置失败不应影响启动
         return None
 
     _internal_holder[0] = sink_id
@@ -357,7 +342,7 @@ def setup_console_sink() -> Optional[int]:
     _plugin_logger = _loguru_logger
     try:
         _install_plugin_dedup(sink_id)
-    except Exception:  # noqa: BLE001  # 去重失败不影响日志可用性
+    except Exception:  # 去重失败不影响日志可用性
         pass
     return sink_id
 
@@ -371,12 +356,12 @@ def setup_logging() -> dict[str, Any]:
     file_path = None
     try:
         file_path = setup_file_sink()
-    except Exception:  # noqa: BLE001  # 文件日志失败不影响控制台日志
+    except Exception:  # 文件日志失败不影响控制台日志
         file_path = None
     console_sink = None
     try:
         console_sink = setup_console_sink()
-    except Exception:  # noqa: BLE001
+    except Exception:
         console_sink = None
     return {
         "file_log": file_path,
@@ -424,7 +409,7 @@ def _safe(func):
             return None
         try:
             return func(*args, **kwargs)
-        except Exception:  # noqa: BLE001  # 日志失败必须被忽略
+        except Exception:  # 日志失败必须被忽略
             return None
 
     return wrapper
@@ -466,8 +451,8 @@ class _FallbackLogger:
 
 
 try:  # pragma: no cover - 依赖运行环境
-    from nonebot.log import logger as _base_logger  # noqa: F401  # 仅用于探测环境
-except Exception:  # noqa: BLE001  # 非 NoneBot 环境（单文件脚本 / 本地测试）
+    from nonebot.log import logger as _base_logger  # 仅用于探测环境
+except Exception:  # 非 NoneBot 环境（单文件脚本 / 本地测试）
     _base_logger: Any = _FallbackLogger("DanceFengBot")
 
 

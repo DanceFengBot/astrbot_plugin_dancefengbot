@@ -17,14 +17,14 @@
 
 from __future__ import annotations
 
-import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
+import threading
 from dataclasses import dataclass
+from concurrent.futures import ThreadPoolExecutor
 
+from .cover import download_cover, is_cover_absent, save_local_cover_index
 from ..utils import logger
 from ..utils.http import http_get
-from .cover import download_cover, is_cover_absent, save_local_cover_index
 
 # 歌曲排行榜接口：musicIndex=0 表示全部歌曲（2~6 为各语种分类）
 _RANKING_API = "https://dancedemo.shenghuayule.com/Dance/api/User/GetMusicRankingNew"
@@ -83,13 +83,8 @@ def _fetch_category(index: int) -> dict[int, str]:
     failures = 0
 
     while page <= _MAX_PAGES:
-        url = (
-            f"{_RANKING_API}?musicIndex={index}"
-            f"&page={page}&pagesize={_PAGE_SIZE}"
-        )
-        resp = http_get(
-            url, context=f"官方封面-歌曲列表(musicIndex={index}, page={page})"
-        )
+        url = f"{_RANKING_API}?musicIndex={index}&page={page}&pagesize={_PAGE_SIZE}"
+        resp = http_get(url, context=f"官方封面-歌曲列表(musicIndex={index}, page={page})")
         if resp is None or resp.status_code != 200:
             failures += 1
             status = resp.status_code if resp is not None else "无响应"
@@ -106,10 +101,9 @@ def _fetch_category(index: int) -> dict[int, str]:
         failures = 0
         try:
             data = resp.json()
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             logger.error(
-                f"[封面更新] musicIndex={index} 第 {page} 页解析失败：{exc}；"
-                f"内容（前 200 字符）：{resp.text[:200]}"
+                f"[封面更新] musicIndex={index} 第 {page} 页解析失败：{exc}；内容（前 200 字符）：{resp.text[:200]}"
             )
             break
 
@@ -124,10 +118,7 @@ def _fetch_category(index: int) -> dict[int, str]:
                 continue
             found[int(music_id)] = _normalize_cover_url(str(cover_url))
 
-        logger.debug(
-            f"[封面更新] musicIndex={index} 第 {page} 页 {len(items)} 首，"
-            f"累计 {len(found)} 首"
-        )
+        logger.debug(f"[封面更新] musicIndex={index} 第 {page} 页 {len(items)} 首，累计 {len(found)} 首")
         page += 1
 
     return found
@@ -150,7 +141,7 @@ def _download_one(item: tuple[int, str]) -> bool:
     try:
         download_cover(music_id, cover_url)
         return True
-    except Exception as exc:  # noqa: BLE001  # 单张失败不影响整体
+    except Exception as exc:  # 单张失败不影响整体
         logger.warning(f"[封面更新] id={music_id} 封面下载失败：{exc}")
         return False
 
@@ -176,9 +167,7 @@ def update_official_covers(
 
     started = time.perf_counter()
     try:
-        logger.info(
-            f"[封面更新] 开始更新官方曲目封面（{'全部重下' if force else '仅补缺失'}）"
-        )
+        logger.info(f"[封面更新] 开始更新官方曲目封面（{'全部重下' if force else '仅补缺失'}）")
         index = fetch_official_cover_index()
         if not index:
             raise RuntimeError("获取官方曲目清单失败，请稍后重试")
@@ -196,10 +185,7 @@ def update_official_covers(
         downloaded = failed = 0
         if targets:
             workers = max(1, min(max_workers, len(targets)))
-            logger.info(
-                f"[封面更新] 待下载 {len(targets)} 张（已存在 {skipped} 张），"
-                f"并发 {workers}"
-            )
+            logger.info(f"[封面更新] 待下载 {len(targets)} 张（已存在 {skipped} 张），并发 {workers}")
             with ThreadPoolExecutor(max_workers=workers) as pool:
                 for done, ok in enumerate(pool.map(_download_one, targets), start=1):
                     if ok:
@@ -207,10 +193,7 @@ def update_official_covers(
                     else:
                         failed += 1
                     if done % 50 == 0 or done == len(targets):
-                        logger.info(
-                            f"[封面更新] 进度 {done}/{len(targets)}："
-                            f"成功 {downloaded}，失败 {failed}"
-                        )
+                        logger.info(f"[封面更新] 进度 {done}/{len(targets)}：成功 {downloaded}，失败 {failed}")
 
         elapsed = time.perf_counter() - started
         result = CoverUpdateResult(
@@ -237,7 +220,7 @@ def run_scheduled_update() -> None:
     except CoverUpdateBusy:
         logger.info("[封面更新] 已有更新任务在运行，跳过本次定时任务")
         return
-    except Exception as exc:  # noqa: BLE001  # 定时任务不应抛出
+    except Exception as exc:  # 定时任务不应抛出
         logger.error(f"[封面更新] 定时更新失败：{exc}")
         return
     logger.info(f"[封面更新] 定时任务完成：{result.summary().replace(chr(10), '；')}")

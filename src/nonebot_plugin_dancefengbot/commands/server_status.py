@@ -5,9 +5,9 @@ from __future__ import annotations
 from nonebot import on_command
 from nonebot.matcher import Matcher
 
-from ..deps import admin_rule, to_thread
-from ..info.server_status import collect_status
+from ..deps import to_thread, admin_rule
 from ..utils import logger
+from ..info.server_status import collect_status
 
 server_status = on_command(
     "#status",

@@ -6,9 +6,9 @@
 
 from __future__ import annotations
 
-import base64
 import json
-from typing import Mapping
+import base64
+from collections.abc import Mapping
 
 
 def data_build(
@@ -21,8 +21,9 @@ def data_build(
     """构建待处理的数据结构，与原实现一致。"""
     params_str = convert_map_to_string(params)
     result = (
-        '{"path":"%s","param":"%s","data":%s,"method":"%s","contentType":"%s"}'
-        % (path, params_str, json.dumps(data, ensure_ascii=False), method, content_type)
+        f'{{"path":"{path}","param":"{params_str}","data":'
+        f'{json.dumps(data, ensure_ascii=False)},"method":"{method}",'
+        f'"contentType":"{content_type}"}}'
     )
     return result
 

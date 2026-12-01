@@ -7,17 +7,19 @@ NoneBot 启动完成后，枚举本插件注册的所有事件响应器（Matche
 from __future__ import annotations
 
 from nonebot import get_plugin_by_module_name
-from nonebot.matcher import Matcher
 from nonebot.rule import (
+    RegexRule,
     CommandRule,
     EndswithRule,
-    FullmatchRule,
     KeywordsRule,
-    RegexRule,
-    ShellCommandRule,
+    FullmatchRule,
     StartswithRule,
+    ShellCommandRule,
 )
+from nonebot.matcher import Matcher
+
 from .utils import logger
+
 
 def _call_of(checker) -> object | None:
     """取出 RuleChecker 依赖背后的真实可调用对象。"""
@@ -65,7 +67,7 @@ def print_command_list() -> None:
     """把可用指令列表打印到控制台。"""
     grouped = collect_commands()
     if not grouped:
-        print("[DanceFengBot] 未收集到任何可用指令")
+        logger.info("[DanceFengBot] 未收集到任何可用指令")
         return
 
     width = 50
@@ -77,4 +79,4 @@ def print_command_list() -> None:
     lines.append("=" * width)
 
     for line in lines:
-        logger.info(line, flush=True)
+        logger.info(line)

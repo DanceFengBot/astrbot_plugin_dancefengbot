@@ -14,16 +14,16 @@ from __future__ import annotations
 import io
 import json
 import threading
+from pathlib import Path
 from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 
 from PIL import Image
 
-from ..config import CONFIG_PATH
-from ..utils import logger
-from ..utils.http import get_bytes_from_url, http_get
 from .util import get_music, is_official
+from ..utils import logger
+from ..config import CONFIG_PATH
+from ..utils.http import http_get, get_bytes_from_url
 
 official_img_path: Path = CONFIG_PATH / "Images/Cover/OfficialImage"
 custom_img_path: Path = CONFIG_PATH / "Images/Cover/CustomImage"
@@ -39,12 +39,10 @@ local_cover_index_file: Path = cover_img_path / "CoverData"
 
 # 官谱 / 非官谱封面索引（JSON 集）地址
 _OFFICIAL_COVER_DATA_URL = (
-    "https://raw.githubusercontent.com/DanceFengBot/dfb-miscellaneous/"
-    "main/DanceCubeCover/Official/CoverData.json"
+    "https://raw.githubusercontent.com/DanceFengBot/dfb-miscellaneous/main/DanceCubeCover/Official/CoverData.json"
 )
 _CUSTOM_COVER_DATA_URL = (
-    "https://raw.githubusercontent.com/DanceFengBot/dfb-miscellaneous/"
-    "main/DanceCubeCover/Custom/CoverData.json"
+    "https://raw.githubusercontent.com/DanceFengBot/dfb-miscellaneous/main/DanceCubeCover/Custom/CoverData.json"
 )
 
 # 索引中封面地址的字段名：官谱用 CoverURL，非官谱用 PicPath
@@ -62,23 +60,22 @@ def read_local_cover_index() -> dict[int, str]:
     except FileNotFoundError:
         return {}
     except (OSError, json.JSONDecodeError) as exc:
-        logger.warning(
-            f"[封面索引] 本地索引读取失败，已忽略：{local_cover_index_file} | {exc}"
-        )
+        logger.warning(f"[封面索引] 本地索引读取失败，已忽略：{local_cover_index_file} | {exc}")
         return {}
 
     if not isinstance(data, list):
-        logger.warning(
-            f"[封面索引] 本地索引格式不正确，已忽略：{local_cover_index_file}"
-        )
+        logger.warning(f"[封面索引] 本地索引格式不正确，已忽略：{local_cover_index_file}")
         return {}
 
     index: dict[int, str] = {}
     for item in data:
         if not isinstance(item, dict):
             continue
+        music_id_raw = item.get("MusicID")
+        if not isinstance(music_id_raw, (int, str)):
+            continue
         try:
-            music_id = int(item.get("MusicID"))
+            music_id = int(music_id_raw)
         except (TypeError, ValueError):
             continue
         cover_url = item.get("CoverURL") or item.get("PicPath")
@@ -94,10 +91,7 @@ def save_local_cover_index(urls: dict[int, str]) -> int:
         if cover_url:
             merged[int(raw_id)] = str(cover_url)
 
-    payload = [
-        {"MusicID": music_id, "CoverURL": cover_url}
-        for music_id, cover_url in sorted(merged.items())
-    ]
+    payload = [{"MusicID": music_id, "CoverURL": cover_url} for music_id, cover_url in sorted(merged.items())]
     try:
         local_cover_index_file.parent.mkdir(parents=True, exist_ok=True)
         local_cover_index_file.write_text(
@@ -105,9 +99,7 @@ def save_local_cover_index(urls: dict[int, str]) -> int:
             encoding="utf-8",
         )
     except OSError as exc:
-        logger.error(
-            f"[封面索引] 本地索引写入失败：{local_cover_index_file} | {exc}"
-        )
+        logger.error(f"[封面索引] 本地索引写入失败：{local_cover_index_file} | {exc}")
 
     with _cover_index_lock:
         cached = _cover_index_cache.get(True)
@@ -115,9 +107,7 @@ def save_local_cover_index(urls: dict[int, str]) -> int:
             _cover_index_cache[True] = dict(merged)
         else:
             cached.update(merged)
-    logger.info(
-        f"[封面索引] 本地索引已更新，共 {len(merged)} 条：{local_cover_index_file}"
-    )
+    logger.info(f"[封面索引] 本地索引已更新，共 {len(merged)} 条：{local_cover_index_file}")
     return len(merged)
 
 
@@ -144,7 +134,7 @@ def _load_cover_index(official: bool, *, force: bool = False) -> dict[int, str]:
                 cover_url = item.get(url_key)
                 if music_id is not None and cover_url:
                     index[int(music_id)] = str(cover_url)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             logger.error(f"[封面索引] {kind} 解析失败：{exc}")
 
     if official:
@@ -172,9 +162,7 @@ def _resolve_cover_url(id: int) -> str:
     if url:
         logger.debug(f"[歌曲封面] id={id}（{kind}）从 JSON 集取到封面：{url}")
         return url
-    logger.warning(
-        f"[歌曲封面] id={id}（{kind}）未在 JSON 集中找到封面，改用官方接口地址"
-    )
+    logger.warning(f"[歌曲封面] id={id}（{kind}）未在 JSON 集中找到封面，改用官方接口地址")
     return get_music(id).cover_url
 
 
@@ -213,7 +201,7 @@ def ensure_cover(id: int) -> bool:
     try:
         download_cover(id)
         return True
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         logger.error(f"[歌曲封面] id={id} 自动下载失败：{exc}")
         return False
 
@@ -249,6 +237,6 @@ def get_cover_or_default(id: int) -> Image.Image | None:
         id = 0
     try:
         return Image.open(_get_img_path(id)).convert("RGBA")
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         logger.error(f"[歌曲封面] 封面读取失败：{_get_img_path(id)} | {exc}")
         return None

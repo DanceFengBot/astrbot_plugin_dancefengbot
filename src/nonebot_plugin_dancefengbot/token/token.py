@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import time
-from typing import Any, Optional
+from typing import Any
 
 from ..utils import logger
 from ..utils.http import http_get, http_post
@@ -17,8 +17,8 @@ class Token:
     def __init__(
         self,
         user_id: int = 0,
-        access_token: Optional[str] = None,
-        refresh_token: Optional[str] = None,
+        access_token: str | None = None,
+        refresh_token: str | None = None,
         rec_time: int = 0,
         available: bool = True,
     ) -> None:
@@ -43,14 +43,10 @@ class Token:
         self.available = resp is not None and resp.status_code == 200
         if not self.available:
             status = resp.status_code if resp is not None else "无响应"
-            logger.warning(
-                f"[Token] userId={self.user_id} 检测失败：状态={status}"
-            )
+            logger.warning(f"[Token] userId={self.user_id} 检测失败：状态={status}")
         else:
             logger.debug(f"[Token] userId={self.user_id} 检测通过")
-        return not (
-            not self.available or self.access_token is None or self.refresh_token is None
-        )
+        return not (not self.available or self.access_token is None or self.refresh_token is None)
 
     def refresh(self) -> bool:
         """刷新 Token，成功返回 ``True``。"""
@@ -73,13 +69,11 @@ class Token:
             return False
         if resp.status_code != 200:
             self.available = False
-            logger.error(
-                f"[Token] userId={self.user_id} 刷新失败：状态码 {resp.status_code}"
-            )
+            logger.error(f"[Token] userId={self.user_id} 刷新失败：状态码 {resp.status_code}")
             return False
         try:
             data = resp.json()
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             logger.error(f"[Token] userId={self.user_id} 刷新响应解析失败：{exc}")
             return False
         self.access_token = data.get("access_token")

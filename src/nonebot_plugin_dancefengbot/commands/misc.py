@@ -5,26 +5,25 @@ from __future__ import annotations
 import re
 import time
 
-from nonebot import on_command, on_fullmatch, on_regex
+from nonebot import on_regex, on_command, on_fullmatch
+from nonebot.params import CommandArg, ArgPlainText
+from nonebot.matcher import Matcher
 from nonebot.adapters.onebot.v11 import Message
 from nonebot.adapters.onebot.v11.event import GroupMessageEvent, PrivateMessageEvent
-from nonebot.matcher import Matcher
-from nonebot.params import ArgPlainText, CommandArg
 
 from .. import store
-from ..api.machine import Machine
-from ..api.player_music import gain_music_by_code
 from ..deps import (
+    to_thread,
     admin_rule,
     group_rule,
     private_rule,
     resolve_token,
-    to_thread,
 )
 from ..music import OFFICIAL_IDS, CoverUpdateBusy, update_ids_from_api, update_official_covers
 from ..token import Token
 from ..utils import logger
-
+from ..api.machine import Machine
+from ..api.player_music import gain_music_by_code
 
 # ---------------------------------------------------------------- 菜单
 menu = on_fullmatch(("菜单", "help", "帮助"), priority=5, block=True)
@@ -36,12 +35,8 @@ async def _menu(matcher: Matcher) -> None:
 
 
 # ---------------------------------------------------------------- 查找舞立方机台
-machine_group = on_command(
-    "查找舞立方", aliases={"查找"}, rule=group_rule, priority=5, block=True
-)
-machine_user = on_command(
-    "查找舞立方", aliases={"查找"}, rule=private_rule, priority=5, block=True
-)
+machine_group = on_command("查找舞立方", aliases={"查找"}, rule=group_rule, priority=5, block=True)
+machine_user = on_command("查找舞立方", aliases={"查找"}, rule=private_rule, priority=5, block=True)
 
 
 @machine_group.handle()
@@ -85,6 +80,7 @@ async def _machine_user(matcher: Matcher, args: Message = CommandArg()) -> None:
         text += f"\n店名：{show}{m.place_name} {online}\n地址：{m.address}\n"
     logger.debug(f"[查找机台] “{region}” 共 {len(machine_list)} 条，已全部返回")
     await matcher.finish(text)
+
 
 # ---------------------------------------------------------------- 兑换码
 gain_music = on_regex(r"[a-zA-Z0-9]{15}", rule=private_rule, priority=5, block=True)
@@ -164,9 +160,7 @@ show_others_token = on_command("#token", rule=admin_rule, priority=6, block=True
 
 
 @show_others_token.handle()
-async def _show_others_token(
-    event, matcher: Matcher, args: Message = CommandArg()
-) -> None:
+async def _show_others_token(event, matcher: Matcher, args: Message = CommandArg()) -> None:
     qq = args.extract_plain_text().strip()
     if not qq:
         return
@@ -221,9 +215,7 @@ async def _set_default_token_start(event, matcher: Matcher) -> None:
 
 
 @set_default_token.got("tokens")
-async def _set_default_token_got(
-    matcher: Matcher, raw: str = ArgPlainText("tokens")
-) -> None:
+async def _set_default_token_got(matcher: Matcher, raw: str = ArgPlainText("tokens")) -> None:
     parts = raw.strip().split("\n")
     if len(parts) < 2:
         logger.warning("[Token管理] 设置默认 Token 失败：格式错误")
@@ -271,9 +263,7 @@ update_cover = on_command(
 
 
 @update_cover.handle()
-async def _update_cover(
-    event, matcher: Matcher, args: Message = CommandArg()
-) -> None:
+async def _update_cover(event, matcher: Matcher, args: Message = CommandArg()) -> None:
     param = args.extract_plain_text().strip().lower()
     force = param in {"force", "all", "强制", "全部"}
     logger.info(f"[封面更新] QQ={getattr(event, 'user_id', '?')} 触发更新（force={force}）")
@@ -283,7 +273,7 @@ async def _update_cover(
     except CoverUpdateBusy:
         logger.info("[封面更新] 已有更新任务在运行，忽略本次触发")
         await matcher.finish("官方曲目封面正在更新中，请稍后再试～")
-    except Exception as exc:  # noqa: BLE001  # 失败时把原因回给管理员
+    except Exception as exc:  # 失败时把原因回给管理员
         logger.error(f"[封面更新] 管理员触发的更新失败：{exc}")
         await matcher.finish(f"官方曲目封面更新失败：{exc}")
     await matcher.finish(result.summary())
@@ -293,9 +283,7 @@ clear_login = on_command("#clearLogin", rule=private_rule, priority=5, block=Tru
 
 
 @clear_login.handle()
-async def _clear_login(
-    event: PrivateMessageEvent, matcher: Matcher, args: Message = CommandArg()
-) -> None:
+async def _clear_login(event: PrivateMessageEvent, matcher: Matcher, args: Message = CommandArg()) -> None:
     param = args.extract_plain_text().strip()
     if not param:
         return

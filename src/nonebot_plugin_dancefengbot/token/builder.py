@@ -11,11 +11,10 @@ import json
 import time
 import urllib.parse
 from pathlib import Path
-from typing import Optional
 
+from .token import Token
 from ..utils import logger
 from ..utils.http import http_get, http_post
-from .token import Token
 
 _BASE = "https://dancedemo.shenghuayule.com/Dance"
 
@@ -28,7 +27,7 @@ class TokenBuilder:
         self.id = ""
 
     # ------------------------------------------------------------ qrcode url
-    def get_qrcode_url(self, id: Optional[str] = None) -> str:
+    def get_qrcode_url(self, id: str | None = None) -> str:
         """获取登录二维码。
 
         不传 ``id`` 时由服务端新建会话；传入 ``id`` 时可复用已有会话。
@@ -47,7 +46,7 @@ class TokenBuilder:
 
         try:
             data = resp.json()
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             logger.error(f"[二维码登录] 二维码响应解析失败：{exc}")
             raise RuntimeError("二维码响应解析失败，请稍后重试") from exc
 
@@ -58,10 +57,7 @@ class TokenBuilder:
         qr_url = str(data.get("QrcodeUrl") or "").strip()
         session_id = str(data.get("ID") or id or "").strip()
         if not qr_url or not session_id:
-            logger.error(
-                "[二维码登录] 二维码响应缺少 QrcodeUrl/ID："
-                f"{str(data)[:200]}"
-            )
+            logger.error(f"[二维码登录] 二维码响应缺少 QrcodeUrl/ID：{str(data)[:200]}")
             raise RuntimeError("二维码响应缺少必要字段，请稍后重试")
 
         self.id = session_id
@@ -70,7 +66,7 @@ class TokenBuilder:
         return qr_url
 
     # -------------------------------------------------------------- get token
-    def get_token(self, id: Optional[str] = None) -> Optional[Token]:
+    def get_token(self, id: str | None = None) -> Token | None:
         """轮询获取 Token，最多等待 5 分钟（每 4 秒请求一次）。"""
         if id is None:
             id = self.id
@@ -95,9 +91,7 @@ class TokenBuilder:
                 continue
             wait = time.time()
             attempts += 1
-            resp = http_post(
-                f"{_BASE}/token", headers=headers, data=body, context="二维码登录-换取Token"
-            )
+            resp = http_post(f"{_BASE}/token", headers=headers, data=body, context="二维码登录-换取Token")
             if resp is not None and resp.status_code == 200:
                 try:
                     data = resp.json()
@@ -107,7 +101,7 @@ class TokenBuilder:
                         refresh_token=data.get("refresh_token"),
                         rec_time=cur_time,
                     )
-                except Exception as exc:  # noqa: BLE001
+                except Exception as exc:
                     logger.error(f"[二维码登录] Token 响应解析失败：{exc}")
                     return None
                 logger.info(
@@ -116,9 +110,7 @@ class TokenBuilder:
                 )
                 return token
             if resp is not None:
-                logger.debug(
-                    f"[二维码登录] 第 {attempts} 次轮询未完成，状态码 {resp.status_code}"
-                )
+                logger.debug(f"[二维码登录] 第 {attempts} 次轮询未完成，状态码 {resp.status_code}")
         logger.warning(f"[二维码登录] 轮询超时（共 {attempts} 次请求）")
         return None
 
@@ -128,14 +120,10 @@ class TokenBuilder:
         path = Path(file_path)
         path.parent.mkdir(parents=True, exist_ok=True)
         data = {k: v.to_dict() for k, v in token_map.items()}
-        path.write_text(
-            json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8"
-        )
+        path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
 
     @staticmethod
-    def tokens_from_file(
-        file_path: Path | str, refreshing: bool = False
-    ) -> dict[str, Token]:
+    def tokens_from_file(file_path: Path | str, refreshing: bool = False) -> dict[str, Token]:
         path = Path(file_path)
         try:
             raw = json.loads(path.read_text(encoding="utf-8"))

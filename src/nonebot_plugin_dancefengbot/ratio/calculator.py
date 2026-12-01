@@ -6,10 +6,10 @@ import json
 from typing import TypeVar
 
 from ..utils import logger
-from ..utils.http import http_get
-from .rank_music import RankMusicInfo
-from .recent_music import RecentMusicInfo
 from .recorded import RecordedMusicInfo
+from .rank_music import RankMusicInfo
+from ..utils.http import http_get
+from .recent_music import RecentMusicInfo
 
 _BASE = "https://dancedemo.shenghuayule.com/Dance"
 
@@ -25,11 +25,8 @@ def average(multi_info: list[T]) -> float:
 def _get_category_rank_list(json_str: str) -> list[RankMusicInfo]:
     try:
         arr = json.loads(json_str)
-    except Exception as exc:  # noqa: BLE001
-        logger.error(
-            f"[战力计算] 榜单响应解析失败：{exc}；"
-            f"内容（前 200 字符）：{json_str[:200]}"
-        )
+    except Exception as exc:
+        logger.error(f"[战力计算] 榜单响应解析失败：{exc}；内容（前 200 字符）：{json_str[:200]}")
         return []
     result: list[RankMusicInfo] = []
     for obj in arr:
@@ -57,9 +54,7 @@ def get_all_rank_list(auth: str) -> list[RankMusicInfo]:
         if resp is not None:
             before = len(music_infos)
             music_infos.extend(_get_category_rank_list(resp.text))
-            logger.debug(
-                f"[战力计算] musicIndex={i} 取得 {len(music_infos) - before} 条成绩"
-            )
+            logger.debug(f"[战力计算] musicIndex={i} 取得 {len(music_infos) - before} 条成绩")
         else:
             logger.warning(f"[战力计算] musicIndex={i} 榜单请求失败，已跳过")
     logger.info(f"[战力计算] 榜单成绩合计 {len(music_infos)} 条")
@@ -77,11 +72,8 @@ def get_all_recent_list(auth: str) -> list[RecentMusicInfo]:
         return []
     try:
         arr = json.loads(resp.text)
-    except Exception as exc:  # noqa: BLE001
-        logger.error(
-            f"[战力计算] 最近游玩记录解析失败：{exc}；"
-            f"内容（前 200 字符）：{resp.text[:200]}"
-        )
+    except Exception as exc:
+        logger.error(f"[战力计算] 最近游玩记录解析失败：{exc}；内容（前 200 字符）：{resp.text[:200]}")
         return []
     result = [RecentMusicInfo(e) for e in arr]
     logger.debug(f"[战力计算] 最近游玩记录 {len(result)} 条")
@@ -92,9 +84,7 @@ def is_ratio_valid(music_info: RecordedMusicInfo) -> bool:
     return music_info.level >= 0 and music_info.is_official()
 
 
-def get_sub_rank_15_list(
-    music_info_list: list[RankMusicInfo], ratio_valid_only: bool
-) -> list[RankMusicInfo]:
+def get_sub_rank_15_list(music_info_list: list[RankMusicInfo], ratio_valid_only: bool) -> list[RankMusicInfo]:
     music_info_list.sort(key=lambda m: m.ratio, reverse=True)
     sub: list[RankMusicInfo] = []
     if ratio_valid_only:
@@ -108,9 +98,7 @@ def get_sub_rank_15_list(
     return sub
 
 
-def get_sub_rank_30_list(
-    music_info_list: list[RankMusicInfo], ratio_valid_only: bool
-) -> list[RankMusicInfo]:
+def get_sub_rank_30_list(music_info_list: list[RankMusicInfo], ratio_valid_only: bool) -> list[RankMusicInfo]:
     music_info_list.sort(key=lambda m: m.ratio, reverse=True)
     sub: list[RankMusicInfo] = []
     if ratio_valid_only:
@@ -124,9 +112,7 @@ def get_sub_rank_30_list(
     return sub
 
 
-def get_sub_recent_15_list(
-    music_info_list: list[RecentMusicInfo], official_only: bool
-) -> list[RecentMusicInfo]:
+def get_sub_recent_15_list(music_info_list: list[RecentMusicInfo], official_only: bool) -> list[RecentMusicInfo]:
     sub: list[RecentMusicInfo] = []
     if official_only:
         for m in music_info_list:
@@ -139,9 +125,7 @@ def get_sub_recent_15_list(
     return sub
 
 
-def get_sub_ap30_list(
-    music_info_list: list[RankMusicInfo], ratio_valid_only: bool
-) -> list[RankMusicInfo]:
+def get_sub_ap30_list(music_info_list: list[RankMusicInfo], ratio_valid_only: bool) -> list[RankMusicInfo]:
     music_info_list.sort(key=lambda m: m.ratio, reverse=True)
     sub: list[RankMusicInfo] = []
     if ratio_valid_only:
@@ -190,8 +174,5 @@ def get_song_records(auth: str, song_id: int) -> list[RankMusicInfo] | None:
         if current is None or record.accuracy > current.accuracy:
             best[record.level_type] = record
 
-    logger.debug(
-        f"[单曲成绩] id={song_id} 命中 {len(best)} 个难度："
-        f"{sorted(best)}"
-    )
+    logger.debug(f"[单曲成绩] id={song_id} 命中 {len(best)} 个难度：{sorted(best)}")
     return sorted(best.values(), key=lambda r: r.level_type)

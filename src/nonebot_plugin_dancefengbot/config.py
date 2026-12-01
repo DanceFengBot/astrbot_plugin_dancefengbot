@@ -9,9 +9,9 @@
 
 from __future__ import annotations
 
-import json
 import os
 import re
+import json
 import shutil
 from pathlib import Path
 
@@ -69,22 +69,28 @@ gaodeMapKeys:
   apiKey: ""
 """
 
-_DEFAULT_CURFEW = json.dumps(
-    {
-        "enabled": True,
-        "ranges": [{"start": "23:00", "end": "07:00"}],
-        "delay": {"min": 3.0, "max": 4.0},
-        "admin_bypass": True,
-    },
-    ensure_ascii=False,
-    indent=2,
-) + "\n"
+_DEFAULT_CURFEW = (
+    json.dumps(
+        {
+            "enabled": True,
+            "ranges": [{"start": "23:00", "end": "07:00"}],
+            "delay": {"min": 3.0, "max": 4.0},
+            "admin_bypass": True,
+        },
+        ensure_ascii=False,
+        indent=2,
+    )
+    + "\n"
+)
 
-_DEFAULT_BLACKLIST = json.dumps(
-    {"enabled": 0, "users": [], "groups": []},
-    ensure_ascii=False,
-    indent=2,
-) + "\n"
+_DEFAULT_BLACKLIST = (
+    json.dumps(
+        {"enabled": 0, "users": [], "groups": []},
+        ensure_ascii=False,
+        indent=2,
+    )
+    + "\n"
+)
 
 _DEFAULT_WHITELIST = _DEFAULT_BLACKLIST
 
@@ -137,17 +143,14 @@ def ensure_config() -> None:
             created.append("README.md")
 
         if created:
-            logger.info(
-                f"[配置] 首次运行已生成 DcConfig：{CONFIG_PATH} "
-                f"（{', '.join(created)}）"
-            )
+            logger.info(f"[配置] 首次运行已生成 DcConfig：{CONFIG_PATH} （{', '.join(created)}）")
 
         # 素材体积较大，缺失时下载；失败只记录错误，不阻止启动
         try:
             from .assets import ensure_assets
 
             ensure_assets(CONFIG_PATH)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             logger.error(f"[素材] 自动下载初始化异常，已跳过：{exc}")
     except OSError as exc:
         raise RuntimeError(

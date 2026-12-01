@@ -45,11 +45,7 @@ class MakerInfo:
         * ``MakerGrade``：创作等级，普通账号实测为 1，已开通创作者会更高；
         * ``TotalProfit``：历史创作收益，大于 0 说明开通过创作者。
         """
-        return (
-            self.auth_status != 0
-            or self.maker_grade > 1
-            or self.total_profit > 0
-        )
+        return self.auth_status != 0 or self.maker_grade > 1 or self.total_profit > 0
 
     @staticmethod
     def get(token: Token) -> "MakerInfo | None":
@@ -67,23 +63,16 @@ class MakerInfo:
             logger.error(f"[创作者] 信息请求失败：userId={token.user_id}")
             return None
         if resp.status_code in (400, 403):
-            logger.info(
-                f"[创作者] userId={token.user_id} 不是创作者"
-                f"（状态码 {resp.status_code}）"
-            )
+            logger.info(f"[创作者] userId={token.user_id} 不是创作者（状态码 {resp.status_code}）")
             return MakerInfo()
         if resp.status_code != 200:
-            logger.error(
-                f"[创作者] 信息请求状态码 {resp.status_code}：{resp.text[:200]}"
-            )
+            logger.error(f"[创作者] 信息请求状态码 {resp.status_code}：{resp.text[:200]}")
             return None
 
         try:
             data = resp.json()
-        except Exception as exc:  # noqa: BLE001
-            logger.error(
-                f"[创作者] 信息解析失败：{exc}；内容（前 200 字符）：{resp.text[:200]}"
-            )
+        except Exception as exc:
+            logger.error(f"[创作者] 信息解析失败：{exc}；内容（前 200 字符）：{resp.text[:200]}")
             return None
         if not isinstance(data, dict):
             logger.error(f"[创作者] 信息格式异常：{resp.text[:200]}")
@@ -123,9 +112,7 @@ class PublishedMusic:
         self.tags = [str(tag) for tag in tags if tag]
 
     @staticmethod
-    def get_page(
-        token: Token, page: int = 1, pagesize: int = _PAGE_SIZE
-    ) -> tuple[list["PublishedMusic"], int] | None:
+    def get_page(token: Token, page: int = 1, pagesize: int = _PAGE_SIZE) -> tuple[list["PublishedMusic"], int] | None:
         """获取一页已发布作品，返回 ``(作品列表, 总数)``。
 
         非创作者 / 无权限时返回 ``([], 0)``；网络或解析失败返回 ``None``。
@@ -139,23 +126,16 @@ class PublishedMusic:
             logger.error(f"[创作者] 作品列表请求失败：page={page}")
             return None
         if resp.status_code in (400, 403):
-            logger.info(
-                f"[创作者] 作品列表无权限（状态码 {resp.status_code}）："
-                f"userId={token.user_id}"
-            )
+            logger.info(f"[创作者] 作品列表无权限（状态码 {resp.status_code}）：userId={token.user_id}")
             return [], 0
         if resp.status_code != 200:
-            logger.error(
-                f"[创作者] 作品列表状态码 {resp.status_code}：{resp.text[:200]}"
-            )
+            logger.error(f"[创作者] 作品列表状态码 {resp.status_code}：{resp.text[:200]}")
             return None
 
         try:
             data = resp.json()
-        except Exception as exc:  # noqa: BLE001
-            logger.error(
-                f"[创作者] 作品列表解析失败：{exc}；内容（前 200 字符）：{resp.text[:200]}"
-            )
+        except Exception as exc:
+            logger.error(f"[创作者] 作品列表解析失败：{exc}；内容（前 200 字符）：{resp.text[:200]}")
             return None
         if not isinstance(data, dict):
             logger.error(f"[创作者] 作品列表格式异常：{resp.text[:200]}")
@@ -173,9 +153,7 @@ class PublishedMusic:
             if isinstance(value, int) and value >= 0:
                 total = value
                 break
-        logger.debug(
-            f"[创作者] 第 {page} 页取得 {len(items)} 首作品，总数={total or '未知'}"
-        )
+        logger.debug(f"[创作者] 第 {page} 页取得 {len(items)} 首作品，总数={total or '未知'}")
         return items, total
 
 
@@ -194,24 +172,18 @@ def generate_music_code(token: Token, music_id: int, index: int = 0) -> str | No
         return None
     if resp.status_code != 200:
         logger.warning(
-            f"[创作者] 兑换码生成失败：musicId={music_id} cnt={index} "
-            f"状态码 {resp.status_code}：{resp.text[:200]}"
+            f"[创作者] 兑换码生成失败：musicId={music_id} cnt={index} 状态码 {resp.status_code}：{resp.text[:200]}"
         )
         return None
 
     try:
         data = resp.json()
-    except Exception as exc:  # noqa: BLE001
-        logger.error(
-            f"[创作者] 兑换码响应解析失败：{exc}；内容（前 200 字符）：{resp.text[:200]}"
-        )
+    except Exception as exc:
+        logger.error(f"[创作者] 兑换码响应解析失败：{exc}；内容（前 200 字符）：{resp.text[:200]}")
         return None
     code = str(data.get("Code") or "").strip() if isinstance(data, dict) else ""
     if not code:
-        logger.warning(
-            f"[创作者] 兑换码为空：musicId={music_id} cnt={index}；"
-            f"响应（前 200 字符）：{resp.text[:200]}"
-        )
+        logger.warning(f"[创作者] 兑换码为空：musicId={music_id} cnt={index}；响应（前 200 字符）：{resp.text[:200]}")
         return None
     logger.debug(f"[创作者] 兑换码生成成功：musicId={music_id} cnt={index}")
     return code

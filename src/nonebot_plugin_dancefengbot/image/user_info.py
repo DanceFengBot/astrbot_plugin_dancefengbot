@@ -4,18 +4,18 @@ from __future__ import annotations
 
 from PIL import Image
 
-from ..api.ladder import Ladder
-from ..config import CONFIG_PATH
-from ..info.account import AccountInfo
-from ..info.reply_item import ReplyItem
-from ..info.status import InfoStatus
-from ..info.user import UserInfo
 from ..token import Token
 from ..utils import logger
-from ..utils.fonts import load_font
 from .common import _badge_url
 from .drawer import ImageDrawer, read_image
 from .effect import TextEffect
+from ..config import CONFIG_PATH
+from ..info.user import UserInfo
+from ..api.ladder import Ladder
+from ..info.status import InfoStatus
+from ..utils.fonts import load_font
+from ..info.account import AccountInfo
+from ..info.reply_item import ReplyItem
 
 _BG_PATH = CONFIG_PATH / "Images/UserInfoImage/Background2.png"
 
@@ -30,7 +30,8 @@ class UserInfoImage:
         user_info = UserInfo.get_by_id(token, id)
         ladder = Ladder.get(token)
         current = next(
-            (l for l in ladder if l.is_current and token.user_id == id), None
+            (item for item in ladder if item.is_current and token.user_id == id),
+            None,
         )
         rank = current.level_grade if current else -1
 
@@ -43,7 +44,7 @@ class UserInfoImage:
 
         try:
             bg = Image.open(_BG_PATH).convert("RGBA")
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             logger.error(f"[个人信息图] 背景图打开失败：{_BG_PATH} | {exc}")
             return None
 
@@ -57,9 +58,7 @@ class UserInfoImage:
 
         drawer.draw_image(read_image(user_info.headimg_url), 120, 150, 137, 137)
         if user_info.headimg_box_path_or_none:
-            drawer.draw_image(
-                read_image(user_info.headimg_box_path_or_none), 74, 104, 230, 230
-            )
+            drawer.draw_image(read_image(user_info.headimg_box_path_or_none), 74, 104, 230, 230)
         if user_info.title_url_clean:
             drawer.draw_image(read_image(user_info.title_url_clean), 95, 300, 190, 68)
         badge = _badge_url(rank)
@@ -98,9 +97,7 @@ class UserInfoImage:
                 106,
                 472,
                 effect,
-            ).font(_FONT2).draw_text(
-                f"ID：{user_info.user_id}\n地区：{region}", 293, 175, effect
-            )
+            ).font(_FONT2).draw_text(f"ID：{user_info.user_id}\n地区：{region}", 293, 175, effect)
         else:
             city = user_info.city_name if user_info.city_name else "无"
             drawer.draw_text(
@@ -108,9 +105,7 @@ class UserInfoImage:
                 293,
                 137,
                 effect,
-            ).draw_text("该账号已设置隐私", 106, 472).font(_FONT2).draw_text(
-                "ID：" + str(user_info.user_id), 293, 170
-            )
+            ).draw_text("该账号已设置隐私", 106, 472).font(_FONT2).draw_text("ID：" + str(user_info.user_id), 293, 170)
 
         drawer.dispose()
         return drawer.get_image_bytes("png")

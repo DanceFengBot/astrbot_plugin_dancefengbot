@@ -57,13 +57,8 @@ def format_song_score(song_id: int, records: list[RankMusicInfo]) -> str:
     lines = [f"🎵 {name}（id:{song_id}）", ""]
     for record in sorted(records, key=lambda item: item.level_type):
         lines.append(f"【{level_type_name(record.level_type)}】Lv.{record.level}")
-        lines.append(
-            f"准确率：{record.accuracy:.2f}%  {grade_name(record.acc_grade)}"
-        )
-        statistics = (
-            f"分数：{record.score:,}  战力：{record.ratio_int}"
-            f"  Combo：{record.combo}  Miss：{record.miss}"
-        )
+        lines.append(f"准确率：{record.accuracy:.2f}%  {grade_name(record.acc_grade)}")
+        statistics = f"分数：{record.score:,}  战力：{record.ratio_int}  Combo：{record.combo}  Miss：{record.miss}"
         if record.ranking > 0:
             statistics += f"  排名：#{record.ranking}"
         lines.append(statistics)

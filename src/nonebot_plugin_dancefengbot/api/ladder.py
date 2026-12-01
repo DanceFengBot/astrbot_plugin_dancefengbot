@@ -34,7 +34,7 @@ class Ladder:
             return []
         try:
             arr = resp.json()
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             logger.error(f"[天梯赛季] 响应解析失败：{exc}")
             return []
         result: list[Ladder] = []

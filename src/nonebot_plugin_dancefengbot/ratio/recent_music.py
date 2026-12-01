@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..music.util import is_official
 from .recorded import RecordedMusicInfo
+from ..music.util import is_official
 
 
 class RecentMusicInfo(RecordedMusicInfo):
@@ -44,9 +44,7 @@ class RecentMusicInfo(RecordedMusicInfo):
             self.good = obj.get("PlayerGood", 0)
             self.record_time = obj.get("RecordTime", "")
         else:
-            super().__init__(
-                id, name, difficulty, level, level_type, accuracy, score, combo, miss
-            )
+            super().__init__(id, name, difficulty, level, level_type, accuracy, score, combo, miss)
             self.perfect = perfect
             self.great = great
             self.good = good
@@ -56,7 +54,4 @@ class RecentMusicInfo(RecordedMusicInfo):
         return is_official(self.id)
 
     def __repr__(self) -> str:
-        return (
-            f"Name: {self.name}\nLevel: {self.level}\nPercent: {self.accuracy:.2f}\n"
-            f"#Ratio: {self.ratio:.2f}\n"
-        )
+        return f"Name: {self.name}\nLevel: {self.level}\nPercent: {self.accuracy:.2f}\n#Ratio: {self.ratio:.2f}\n"

@@ -6,12 +6,12 @@
 
 from __future__ import annotations
 
-import asyncio
 import time
+import asyncio
 
 from nonebot import get_driver, on_request
-from nonebot.adapters.onebot.v11 import Bot, FriendRequestEvent
 from nonebot.plugin import PluginMetadata
+from nonebot.adapters.onebot.v11 import Bot, FriendRequestEvent
 
 __version__ = "2026.12.1"
 
@@ -25,13 +25,13 @@ __plugin_meta__ = PluginMetadata(
 )
 
 # 导入 curfew 即注册全局的宵禁拦截与回复延迟（对所有功能生效）
-from . import curfew, store
-from .commands import login, info_ratio, misc  # noqa: F401  # 注册命令
+from . import store, curfew
 from .deps import clear_cache
 from .utils import logger
+from .commands import misc, login, info_ratio  # noqa: F401  # 注册命令
 
 # 黑名单 / 白名单：导入即加载配置文件并注册全局拦截器
-# from . import access_list as _access_list  # noqa: E402  # 需在日志初始化之后导入
+# from . import access_list as _access_list  # 需在日志初始化之后导入
 
 driver = get_driver()
 
@@ -56,7 +56,7 @@ def _describe_connect_paths() -> list[str]:
             path = getattr(route, "path", "")
             if isinstance(path, str) and path.endswith("/ws"):
                 paths.append(path)
-    except Exception:  # noqa: BLE001  # 探测失败不影响启动
+    except Exception:  # 探测失败不影响启动
         return []
     return paths
 
@@ -100,7 +100,7 @@ def refresh_all_tokens() -> None:
                 valid += 1
             else:
                 logger.warning(f"[定时任务] QQ={qq} 的 Token 刷新失败")
-        except Exception:  # noqa: BLE001
+        except Exception:
             logger.exception(f"[定时任务] QQ={qq} 刷新 token 异常")
     store.save_tokens()
     logger.info(f"#读取共{total}个token，有效token共{valid}个")
@@ -147,11 +147,8 @@ def _setup_scheduler() -> None:
             replace_existing=True,
         )
         logger.debug("[定时任务] 已注册每日 03:00 的官方曲目封面更新任务")
-    except Exception:  # noqa: BLE001
-        logger.warning(
-            "nonebot_plugin_apscheduler 不可用，已跳过每日自动刷新 Token、"
-            "图片缓存清理与官方曲目封面更新"
-        )
+    except Exception:
+        logger.warning("nonebot_plugin_apscheduler 不可用，已跳过每日自动刷新 Token、图片缓存清理与官方曲目封面更新")
 
 
 # ---------------------------------------------------------------- 生命周期
@@ -184,7 +181,7 @@ _setup_scheduler()
 # 对应 OneBot 实现（如 go-cqhttp / LLOneBot）连接与断开，便于确认机器人是否真正在线
 try:
     from nonebot.internal.driver import Driver as _AnyDriver
-except Exception:  # noqa: BLE001  # 内部模块路径变化时退化为不注册连接钩子
+except Exception:  # 内部模块路径变化时退化为不注册连接钩子
     _AnyDriver = None  # type: ignore[assignment]
 
 
@@ -193,18 +190,14 @@ if _AnyDriver is not None:
     @_AnyDriver.on_bot_connect
     async def _on_bot_connected(bot: Bot) -> None:
         logger.info(
-            f"[连接] OneBot 已接入：self_id={bot.self_id}，"
-            f"适配器={bot.adapter.get_name()}，现在可以正常收发消息"
+            f"[连接] OneBot 已接入：self_id={bot.self_id}，适配器={bot.adapter.get_name()}，现在可以正常收发消息"
         )
         if not _STARTED:
             logger.warning("[连接] 收到 OneBot 连接，但启动流程尚未完成")
 
     @_AnyDriver.on_bot_disconnect
     async def _on_bot_disconnected(bot: Bot) -> None:
-        logger.warning(
-            f"[连接] OneBot 已断开：self_id={bot.self_id}，"
-            "请确认 OneBot 端进程是否仍在运行"
-        )
+        logger.warning(f"[连接] OneBot 已断开：self_id={bot.self_id}，请确认 OneBot 端进程是否仍在运行")
 
 
 # ---------------------------------------------------------------- 加好友自动同意
@@ -228,5 +221,5 @@ async def _friend_request(event: FriendRequestEvent, bot: Bot) -> None:
             message="🥰呐~ 现在我们是好朋友啦！\n请发送“help”查看功能哦！",
         )
         logger.debug(f"[加好友] 已向 QQ={event.user_id} 发送欢迎语")
-    except Exception:  # noqa: BLE001
+    except Exception:
         logger.exception("发送加好友欢迎语失败")

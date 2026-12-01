@@ -37,22 +37,23 @@
 
 from __future__ import annotations
 
-import asyncio
+import re
 import json
 import random
-import re
-from dataclasses import dataclass, field
-from datetime import datetime, time as dt_time
+import asyncio
+from datetime import time as dt_time
+from datetime import datetime
+from dataclasses import field, dataclass
 
-from nonebot.adapters import Event
-from nonebot.adapters.onebot.v11 import MessageEvent
-from nonebot.exception import IgnoredException
 from nonebot.matcher import Matcher
 from nonebot.message import run_preprocessor
+from nonebot.adapters import Event
+from nonebot.exception import IgnoredException
+from nonebot.adapters.onebot.v11 import MessageEvent
 
-from .config import CONFIG_PATH
 from .deps import is_admin_user
 from .utils import logger
+from .config import CONFIG_PATH
 
 # 配置文件位置：与其它 DcConfig 配置放在同一目录
 CONFIG_FILE = CONFIG_PATH / "Curfew.json"
@@ -143,9 +144,7 @@ def _parse_time(value: object) -> dt_time | None:
 def _parse_windows(raw: object) -> tuple[TimeWindow, ...]:
     """解析 ``ranges``，跳过非法条目并提示，避免写错时整段失效而不自知。"""
     if raw is None:
-        items: list[object] = [
-            {"start": start, "end": end} for start, end in DEFAULT_RANGES
-        ]
+        items: list[object] = [{"start": start, "end": end} for start, end in DEFAULT_RANGES]
     elif isinstance(raw, (list, tuple)):
         items = list(raw)
     else:
@@ -196,7 +195,8 @@ def _parse_delay(raw: object) -> tuple[float, float]:
         low = high
     if high is None:
         high = low
-    assert low is not None and high is not None
+    assert low is not None
+    assert high is not None
     if low > high:
         low, high = high, low
     return (
@@ -310,10 +310,7 @@ def describe() -> str:
 
     ranges = "、".join(str(window) for window in settings.windows)
     bypass = "管理员不受限" if settings.admin_bypass else "管理员同样受限"
-    return (
-        f"宵禁时段 {ranges}（{bypass}），"
-        f"每条指令延迟 {settings.delay_min:g}~{settings.delay_max:g} 秒"
-    )
+    return f"宵禁时段 {ranges}（{bypass}），每条指令延迟 {settings.delay_min:g}~{settings.delay_max:g} 秒"
 
 
 @run_preprocessor

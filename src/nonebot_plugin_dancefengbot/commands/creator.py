@@ -16,14 +16,14 @@ from __future__ import annotations
 import time
 
 from nonebot import on_command
-from nonebot.adapters.onebot.v11 import GroupMessageEvent, Message
-from nonebot.matcher import Matcher
 from nonebot.params import CommandArg
+from nonebot.matcher import Matcher
+from nonebot.adapters.onebot.v11 import Message, GroupMessageEvent
 
-from ..api.maker import MakerInfo, PublishedMusic, generate_music_code
-from ..deps import resolve_token, to_thread
+from ..deps import to_thread, resolve_token
 from ..token import Token
 from ..utils import logger
+from ..api.maker import MakerInfo, PublishedMusic, generate_music_code
 
 # 作品列表展示时每页数量（QQ 文本消息不宜过长）
 _PAGE_SIZE = 10
@@ -72,9 +72,7 @@ def format_not_creator(info: MakerInfo) -> str:
     )
 
 
-def format_published(
-    items: list[PublishedMusic], page: int, total: int = 0, has_more: bool = False
-) -> str:
+def format_published(items: list[PublishedMusic], page: int, total: int = 0, has_more: bool = False) -> str:
     """格式化一页已发布作品。"""
     lines = [f"🎼 我的自制谱（第 {page} 页）"]
     for item in items:
@@ -102,13 +100,8 @@ def format_codes(music_id: int, codes: list[str], requested: int) -> str:
     """格式化批量生成的兑换码。"""
     title = f"🎟 兑换码生成完成（歌曲 {music_id}，共 {len(codes)} 个）"
     if requested != len(codes):
-        title = (
-            f"🎟 兑换码部分生成成功（歌曲 {music_id}，"
-            f"请求 {requested} 个，成功 {len(codes)} 个）"
-        )
-    return "\n".join(
-        [title, "", *codes, "", "⚠️ 兑换码仅可使用一次，请勿公开分享"]
-    )
+        title = f"🎟 兑换码部分生成成功（歌曲 {music_id}，请求 {requested} 个，成功 {len(codes)} 个）"
+    return "\n".join([title, "", *codes, "", "⚠️ 兑换码仅可使用一次，请勿公开分享"])
 
 
 def format_family(entries: list[tuple[PublishedMusic, str]], skipped: int) -> str:
@@ -134,9 +127,7 @@ def _generate_codes(token: Token, music_id: int, count: int) -> list[str]:
             consecutive_failures = 0
         else:
             consecutive_failures += 1
-            logger.warning(
-                f"[创作者] 第 {index + 1}/{count} 个兑换码生成失败：musicId={music_id}"
-            )
+            logger.warning(f"[创作者] 第 {index + 1}/{count} 个兑换码生成失败：musicId={music_id}")
             if consecutive_failures >= _MAX_CONSECUTIVE_FAILURES:
                 logger.warning(f"[创作者] 连续失败，停止生成：musicId={music_id}")
                 break
@@ -211,14 +202,12 @@ async def _maker_info(event, matcher: Matcher) -> None:
         await matcher.finish("创作者信息获取失败，请稍后再试")
     if not info.is_creator:
         logger.info(
-            f"[创作者] QQ={qq} 不是创作者（等级={info.maker_grade} "
-            f"认证={info.auth_status} 收益={info.total_profit}）"
+            f"[创作者] QQ={qq} 不是创作者（等级={info.maker_grade} 认证={info.auth_status} 收益={info.total_profit}）"
         )
         await matcher.finish(format_not_creator(info))
 
     logger.info(
-        f"[创作者] QQ={qq} 查看创作者信息："
-        f"等级={info.maker_grade} 经验={info.maker_exp} 金币={info.total_profit}"
+        f"[创作者] QQ={qq} 查看创作者信息：等级={info.maker_grade} 经验={info.maker_exp} 金币={info.total_profit}"
     )
     await matcher.finish(format_maker_info(info))
 
@@ -233,9 +222,7 @@ my_music_cmd = on_command(
 
 
 @my_music_cmd.handle()
-async def _my_music(
-    event, matcher: Matcher, args: Message = CommandArg()
-) -> None:
+async def _my_music(event, matcher: Matcher, args: Message = CommandArg()) -> None:
     qq = str(event.user_id)
     raw = args.extract_plain_text().strip()
     page = 1
@@ -257,16 +244,12 @@ async def _my_music(
     items, total = result
     if not items:
         if page == 1:
-            await matcher.finish(
-                "你还没有发布过自制谱哦～\n成为创作者后就能在这里查看作品啦"
-            )
+            await matcher.finish("你还没有发布过自制谱哦～\n成为创作者后就能在这里查看作品啦")
         await matcher.finish(f"第 {page} 页没有作品了")
 
     pages = (total + _PAGE_SIZE - 1) // _PAGE_SIZE if total else 0
     has_more = page < pages if pages else len(items) >= _PAGE_SIZE
-    logger.info(
-        f"[创作者] QQ={qq} 查看自制谱第 {page} 页：{len(items)} 首，总数={total or '未知'}"
-    )
+    logger.info(f"[创作者] QQ={qq} 查看自制谱第 {page} 页：{len(items)} 首，总数={total or '未知'}")
     await matcher.finish(format_published(items, page, total, has_more))
 
 
@@ -280,18 +263,14 @@ gen_code_cmd = on_command(
 
 
 @gen_code_cmd.handle()
-async def _gen_code(
-    event, matcher: Matcher, args: Message = CommandArg()
-) -> None:
+async def _gen_code(event, matcher: Matcher, args: Message = CommandArg()) -> None:
     if isinstance(event, GroupMessageEvent):
         await matcher.finish(_ONLY_PRIVATE)
 
     qq = str(event.user_id)
     parts = args.extract_plain_text().split()
     if not parts:
-        await matcher.finish(
-            "格式：生成兑换码 (歌曲id) (数量，可选)\n例：生成兑换码 12345 3"
-        )
+        await matcher.finish("格式：生成兑换码 (歌曲id) (数量，可选)\n例：生成兑换码 12345 3")
     try:
         music_id = int(parts[0])
     except ValueError:
@@ -315,12 +294,8 @@ async def _gen_code(
     await matcher.send(f"正在为歌曲 {music_id} 生成 {count} 个兑换码，请稍候…")
     codes = await to_thread(_generate_codes, token, music_id, count)
     if not codes:
-        logger.warning(
-            f"[创作者] QQ={qq} 歌曲 {music_id} 兑换码全部生成失败（请求 {count} 个）"
-        )
-        await matcher.finish(
-            "兑换码生成失败：可能这首歌不是你发布的，或当前账号没有创作者权限"
-        )
+        logger.warning(f"[创作者] QQ={qq} 歌曲 {music_id} 兑换码全部生成失败（请求 {count} 个）")
+        await matcher.finish("兑换码生成失败：可能这首歌不是你发布的，或当前账号没有创作者权限")
     logger.info(f"[创作者] QQ={qq} 歌曲 {music_id} 生成 {len(codes)}/{count} 个兑换码")
     await matcher.finish(format_codes(music_id, codes, count))
 
@@ -353,7 +328,5 @@ async def _family(event, matcher: Matcher) -> None:
     if not entries and not skipped:
         await matcher.finish("你还没有发布过自制谱哦～\n成为创作者后就能使用全家桶啦")
 
-    logger.info(
-        f"[创作者] QQ={qq} 全家桶完成：成功 {len(entries)} 首，失败 {skipped} 首"
-    )
+    logger.info(f"[创作者] QQ={qq} 全家桶完成：成功 {len(entries)} 首，失败 {skipped} 首")
     await matcher.finish(format_family(entries, skipped))

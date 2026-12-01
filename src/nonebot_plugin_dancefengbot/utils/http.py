@@ -18,8 +18,9 @@ from __future__ import annotations
 
 import time
 import urllib.parse
+from typing import Any
 from dataclasses import dataclass
-from typing import Any, Callable, Optional
+from collections.abc import Callable
 
 import httpx
 
@@ -64,25 +65,18 @@ def _redact_query(url: str) -> str:
         items = urllib.parse.parse_qsl(parts.query, keep_blank_values=True)
         if not items:
             return url
-        safe_items = [
-            (key, _MASK if key.lower() in _SENSITIVE_QUERY_KEYS else value)
-            for key, value in items
-        ]
-        return urllib.parse.urlunsplit(
-            parts._replace(query=urllib.parse.urlencode(safe_items))
-        )
-    except Exception:  # noqa: BLE001  # URL 解析失败时退回原串
+        safe_items = [(key, _MASK if key.lower() in _SENSITIVE_QUERY_KEYS else value) for key, value in items]
+        return urllib.parse.urlunsplit(parts._replace(query=urllib.parse.urlencode(safe_items)))
+    except Exception:  # URL 解析失败时退回原串
         return url
 
 
-def _headers_brief(headers: Optional[dict]) -> str:
+def _headers_brief(headers: dict | None) -> str:
     """请求头摘要：不打印具体值，只提示是否携带鉴权信息。"""
     if not headers:
         return "无自定义请求头"
     names = ", ".join(str(k) for k in headers)
-    auth = "含 Authorization" if any(
-        str(k).lower() == "authorization" for k in headers
-    ) else "无 Authorization"
+    auth = "含 Authorization" if any(str(k).lower() == "authorization" for k in headers) else "无 Authorization"
     return f"请求头={names}（{auth}）"
 
 
@@ -103,7 +97,7 @@ def _body_brief(data: Any) -> str:
 def _size_brief(resp: httpx.Response) -> int:
     try:
         return len(resp.content)
-    except Exception:  # noqa: BLE001  # 流式响应读取失败
+    except Exception:  # 流式响应读取失败
         return -1
 
 
@@ -141,7 +135,7 @@ def _request(
     context: str,
     sender: Callable[[], httpx.Response],
     detail: str = "",
-) -> Optional[httpx.Response]:
+) -> httpx.Response | None:
     """统一的请求执行与日志记录：请求链接 + 请求结果（状态码 / 详细错误）。"""
     safe_url = _redact_query(url)
     log.log_http_request(method, safe_url, context)
@@ -149,16 +143,14 @@ def _request(
     start = time.perf_counter()
     try:
         resp = sender()
-    except Exception as exc:  # noqa: BLE001  # 任何网络异常都只返回 None
+    except Exception as exc:  # 任何网络异常都只返回 None
         elapsed = int((time.perf_counter() - start) * 1000)
         log.log_http_error(method, safe_url, _describe_error(exc), elapsed, context)
         return None
 
     elapsed = int((time.perf_counter() - start) * 1000)
     size = _size_brief(resp)
-    log.log_http_response(
-        method, safe_url, resp.status_code, elapsed, size if size >= 0 else None, context
-    )
+    log.log_http_response(method, safe_url, resp.status_code, elapsed, size if size >= 0 else None, context)
 
     # 仅在异常或重定向时才输出额外细节，避免正常请求刷屏
     notes: list[str] = []
@@ -166,9 +158,7 @@ def _request(
         notes.append(f"响应异常内容（前 500 字符）：{_text(resp)[:500]}")
     if resp.history:
         hops = [str(r.url) for r in resp.history]
-        notes.append(
-            f"发生重定向 {len(hops)} 次 -> {_redact_query(str(resp.url))}"
-        )
+        notes.append(f"发生重定向 {len(hops)} 次 -> {_redact_query(str(resp.url))}")
     if detail:
         notes.append(detail)
     for note in notes:
@@ -180,16 +170,16 @@ def _text(resp: httpx.Response) -> str:
     """安全读取响应文本，失败返回空串。"""
     try:
         return resp.text
-    except Exception as exc:  # noqa: BLE001  # 编码 / 连接中断
+    except Exception as exc:  # 编码 / 连接中断
         log.log_http_error("(body)", "(响应体读取)", _describe_error(exc))
         return ""
 
 
 def http_get(
     url: str,
-    headers: Optional[dict] = None,
+    headers: dict | None = None,
     context: str = "",
-) -> Optional[httpx.Response]:
+) -> httpx.Response | None:
     """GET 请求，失败返回 ``None``。"""
     return _request(
         "GET",
@@ -202,10 +192,10 @@ def http_get(
 
 def http_post(
     url: str,
-    headers: Optional[dict] = None,
+    headers: dict | None = None,
     data=None,
     context: str = "",
-) -> Optional[httpx.Response]:
+) -> httpx.Response | None:
     """POST 请求，失败返回 ``None``。
 
     ``data`` 为 ``dict`` 时以 ``application/x-www-form-urlencoded`` 编码；
@@ -222,10 +212,10 @@ def http_post(
 
 def http_put(
     url: str,
-    headers: Optional[dict] = None,
+    headers: dict | None = None,
     data=None,
     context: str = "",
-) -> Optional[httpx.Response]:
+) -> httpx.Response | None:
     """PUT 请求，失败返回 ``None``。"""
     return _request(
         "PUT",
@@ -238,9 +228,9 @@ def http_put(
 
 def fetch_url(
     url: str,
-    headers: Optional[dict] = None,
+    headers: dict | None = None,
     context: str = "",
-) -> Optional[bytes]:
+) -> bytes | None:
     """流式下载二进制资源（图片等），失败返回 ``None``。
 
     流式下载避免把大文件整体读入内存；下载过程中若状态码非 200 或中途出错，
@@ -254,9 +244,7 @@ def fetch_url(
         with _client.stream("GET", url, headers=headers) as resp:
             if resp.status_code != 200:
                 elapsed = int((time.perf_counter() - start) * 1000)
-                log.log_http_response(
-                    "GET", safe_url, resp.status_code, elapsed, context=context or "资源下载"
-                )
+                log.log_http_response("GET", safe_url, resp.status_code, elapsed, context=context or "资源下载")
                 log.log_step(
                     context or "资源下载",
                     f"状态码非 200，放弃下载：{resp.status_code}",
@@ -276,15 +264,13 @@ def fetch_url(
                 context or "资源下载",
             )
             return payload
-    except Exception as exc:  # noqa: BLE001  # 任何网络异常都只返回 None
+    except Exception as exc:  # 任何网络异常都只返回 None
         elapsed = int((time.perf_counter() - start) * 1000)
-        log.log_http_error(
-            "GET", safe_url, _describe_error(exc), elapsed, context or "资源下载"
-        )
+        log.log_http_error("GET", safe_url, _describe_error(exc), elapsed, context or "资源下载")
         return None
 
 
-def get_bytes_from_url(url: str) -> Optional[bytes]:
+def get_bytes_from_url(url: str) -> bytes | None:
     """下载 URL 资源为字节，失败返回 ``None``。"""
     if not url:
         log.log_step("资源下载", "URL 为空，跳过下载")

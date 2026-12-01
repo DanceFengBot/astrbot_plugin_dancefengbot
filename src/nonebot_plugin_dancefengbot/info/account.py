@@ -27,10 +27,8 @@ class AccountInfo:
             return info
         try:
             data = resp.json()
-        except Exception as exc:  # noqa: BLE001
-            logger.error(
-                f"[账户信息] 响应解析失败：{exc}；内容（前 200 字符）：{resp.text[:200]}"
-            )
+        except Exception as exc:
+            logger.error(f"[账户信息] 响应解析失败：{exc}；内容（前 200 字符）：{resp.text[:200]}")
             return info
         info.user_id = data.get("UserID", data.get("userID", 0))
         info.gold = data.get("Gold", data.get("gold", 0))

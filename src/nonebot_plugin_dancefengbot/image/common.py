@@ -2,18 +2,19 @@
 
 from __future__ import annotations
 
-from functools import lru_cache
+from functools import cache
+from collections.abc import Sequence
 
 from PIL import Image
 
+from ..utils import logger
+from .drawer import BLACK, WHITE, ImageDrawer, read_image
+from .effect import TextEffect, ImageEffect
 from ..config import CONFIG_PATH
 from ..music.cover import ensure_covers, get_cover_or_default
-from ..ratio.acc_grade import AccGrade
-from ..ratio.recorded import RecordedMusicInfo
-from ..utils import logger
 from ..utils.fonts import load_font
-from .drawer import BLACK, WHITE, ImageDrawer, read_image
-from .effect import ImageEffect, TextEffect
+from ..ratio.recorded import RecordedMusicInfo
+from ..ratio.acc_grade import AccGrade
 
 RATIO_IMAGE_PATH = CONFIG_PATH / "Images/UserRatioImage"
 
@@ -26,12 +27,12 @@ COMBO_FONT = load_font("庞门正道标题体", 15)
 LEVEL_FONT = load_font("庞门正道标题体", 23)
 
 
-@lru_cache(maxsize=None)
+@cache
 def _asset(name: str) -> Image.Image | None:
     p = RATIO_IMAGE_PATH / name
     try:
         return Image.open(p).convert("RGBA")
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         logger.error(f"[图片素材] 素材加载失败：{p} | {exc}")
         return None
 
@@ -86,17 +87,14 @@ def _badge_url(rank: int) -> str | None:
 
 def prepare_ratio_card(token, background_name: str):
     """准备战力图 / 分数图：返回 (drawer, info, lv_ratio, rank)。"""
-    from ..api.ladder import Ladder
     from ..info.user import UserInfo
+    from ..api.ladder import Ladder
 
     info = UserInfo.get(token)
     ladder = Ladder.get(token)
-    current = next((l for l in ladder if l.is_current), None)
+    current = next((item for item in ladder if item.is_current), None)
     rank = current.level_grade if current else -1
-    logger.debug(
-        f"[图片生成] 用户 {info.user_id} 段位={rank} 战力={info.lv_ratio} "
-        f"背景={background_name}"
-    )
+    logger.debug(f"[图片生成] 用户 {info.user_id} 段位={rank} 战力={info.lv_ratio} 背景={background_name}")
 
     bg = _asset(background_name)
     if bg is None:
@@ -124,20 +122,15 @@ def draw_header(drawer: ImageDrawer, info, rank: int) -> None:
 
 def draw_user_info_text(drawer: ImageDrawer, info, token, lv_ratio: int) -> None:
     """绘制左侧用户文本信息。"""
-    user_info_text = (
-        f"{info.user_name}\n\n战队：{info.team_name_or_none}\n"
-        f"排名：{info.rank_nation}\n战力：{lv_ratio}"
-    )
+    user_info_text = f"{info.user_name}\n\n战队：{info.team_name_or_none}\n排名：{info.rank_nation}\n战力：{lv_ratio}"
     drawer.color(BLACK).font(ID_FONT).draw_text(f"ID：{token.user_id}", 245, 200)
     drawer.font(ID_FONT).draw_text(f"地区：{info.city_name}", 245, 230)
-    drawer.font(INFO_FONT).draw_text(
-        user_info_text, 245, 160, TextEffect().set_max_width(230).set_space_height(0)
-    )
+    drawer.font(INFO_FONT).draw_text(user_info_text, 245, 160, TextEffect().set_max_width(230).set_space_height(0))
 
 
 def draw_music_grid(
     drawer: ImageDrawer,
-    music_list: list[RecordedMusicInfo],
+    music_list: Sequence[RecordedMusicInfo],
     lv_ratio: int,
     dy_offset: int = 0,
     max_rows: int = 5,
@@ -162,18 +155,12 @@ def draw_music_grid(
             fix = _fix(info.acc_grade)
             effect = ImageEffect().set_arc(35)
 
-            diff = (
-                f"+{info.ratio_int - lv_ratio}"
-                if info.ratio_int > lv_ratio
-                else str(info.ratio_int - lv_ratio)
-            )
+            diff = f"+{info.ratio_int - lv_ratio}" if info.ratio_int > lv_ratio else str(info.ratio_int - lv_ratio)
 
             drawer.draw_image(cover, 16 + dx2, 621 + dy2, 130, 158, effect)
             drawer.draw_image(card, 15 + dx2, 620 + dy2)
             drawer.draw_image(grade, 285 + fix + dx2, 715 + dy2)
-            drawer.font(TITLE_FONT, BLACK).draw_text(
-                info.name, 160 + dx2, 624 + dy2, TextEffect().set_max_width(220)
-            )
+            drawer.font(TITLE_FONT, BLACK).draw_text(info.name, 160 + dx2, 624 + dy2, TextEffect().set_max_width(220))
             drawer.font(SCORE_FONT).draw_text(str(info.score), 160 + dx2, 662 + dy2)
             drawer.font(COMBO_FONT).draw_text(
                 f"{info.combo}\n{info.miss}\n{info.accuracy:.2f}%",
@@ -182,9 +169,7 @@ def draw_music_grid(
                 TextEffect().set_space_height(1),
             )
             drawer.draw_text(f"> {info.ratio_int} ({diff})", 163 + dx2, 708 + dy2)
-            drawer.font(LEVEL_FONT, WHITE).draw_text(
-                str(info.level), 17 + dx2, 753 + dy2
-            )
+            drawer.font(LEVEL_FONT, WHITE).draw_text(str(info.level), 17 + dx2, 753 + dy2)
 
 
 def get_last_ratio(ratio_list: list, info) -> int:

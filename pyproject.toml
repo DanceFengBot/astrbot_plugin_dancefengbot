@@ -4,7 +4,7 @@ version = "2026.12.1"
 description = "为舞立方玩家提供高效便捷的数据查询服务"
 readme = "README.md"
 requires-python = ">=3.11, <4.0"
-authors = [{ name = "owner", email = "owner@gmail.com" }]
+authors = [{ name = "DanceFengBot", email = "dancefengbot@users.noreply.github.com" }]
 dependencies = [
     "nonebot2[aiohttp,fastapi,httpx]>=2.5.0",
     "nonebot-adapter-onebot>=2.4.6",
@@ -15,9 +15,9 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/owner/nonebot-plugin-template"
-Issues = "https://github.com/owner/nonebot-plugin-template/issues"
-Repository = "https://github.com/owner/nonebot-plugin-template.git"
+Homepage = "https://github.com/DanceFengBot/nonebot-plugin-dancefengbot"
+Issues = "https://github.com/DanceFengBot/nonebot-plugin-dancefengbot/issues"
+Repository = "https://github.com/DanceFengBot/nonebot-plugin-dancefengbot"
 
 [dependency-groups]
 dev = [
@@ -51,8 +51,8 @@ tag = true
 
 [[tool.bumpversion.files]]
 filename = "uv.lock"
-search = "name = \"nonebot-plugin-template\"\nversion = \"{current_version}\""
-replace = "name = \"nonebot-plugin-template\"\nversion = \"{new_version}\""
+search = "name = \"nonebot-plugin-dancefengbot\"\nversion = \"{current_version}\""
+replace = "name = \"nonebot-plugin-dancefengbot\"\nversion = \"{new_version}\""
 
 [tool.coverage.report]
 exclude_lines = [
@@ -71,7 +71,9 @@ bump = "bump-my-version bump"
 show-bump = "bump-my-version show-bump"
 
 [tool.pyright]
-pythonVersion = "3.10"
+pythonVersion = "3.11"
+venvPath = "."
+venv = ".venv"
 pythonPlatform = "All"
 defineConstant = { PYDANTIC_V2 = true }
 executionEnvironments = [
@@ -97,7 +99,7 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "session"
 
 [tool.ruff]
-line-length = 88
+line-length = 120
 
 [tool.ruff.format]
 line-ending = "lf"

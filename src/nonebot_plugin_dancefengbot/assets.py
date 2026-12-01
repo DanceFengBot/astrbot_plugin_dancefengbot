@@ -11,11 +11,11 @@ from __future__ import annotations
 
 import os
 import shutil
+import zipfile
 import urllib.error
 import urllib.request
-import zipfile
-from datetime import datetime
 from pathlib import Path, PurePosixPath
+from datetime import datetime
 
 from .utils import logger
 
@@ -81,9 +81,7 @@ def _download(url: str, target: Path) -> None:
                 if downloaded - last_log >= 10 * 1024 * 1024:
                     last_log = downloaded
                     suffix = f"/{total / 1024 / 1024:.1f} MB" if total else ""
-                    logger.info(
-                        f"[素材] 已下载 {downloaded / 1024 / 1024:.1f} MB{suffix}"
-                    )
+                    logger.info(f"[素材] 已下载 {downloaded / 1024 / 1024:.1f} MB{suffix}")
     if downloaded == 0:
         raise RuntimeError("下载内容为空")
 
@@ -98,9 +96,7 @@ def _extract(zip_path: Path, config_path: Path) -> int:
             name = info.filename.replace("\\", "/")
             parts = PurePosixPath(name).parts
             try:
-                index = next(
-                    i for i, part in enumerate(parts) if part in ("Fonts", "Images")
-                )
+                index = next(i for i, part in enumerate(parts) if part in ("Fonts", "Images"))
             except StopIteration:
                 continue
             rel = Path(*parts[index:])
@@ -119,9 +115,7 @@ def _extract(zip_path: Path, config_path: Path) -> int:
     return extracted
 
 
-def _write_failure_help(
-    config_path: Path, missing: list[str], errors: list[str]
-) -> Path:
+def _write_failure_help(config_path: Path, missing: list[str], errors: list[str]) -> Path:
     help_path = config_path / "ASSETS_DOWNLOAD_FAILED.txt"
     lines = [
         "DanceFengBot 图片/字体素材自动下载失败",
@@ -178,18 +172,10 @@ def ensure_assets(config_path: Path) -> bool:
             added = _extract(temp_zip, config_path)
             still_missing = _missing_assets(config_path)
             if not still_missing:
-                logger.info(
-                    f"[素材] 下载完成（来源：{name}），新增 {added} 个文件："
-                    f"{config_path}"
-                )
+                logger.info(f"[素材] 下载完成（来源：{name}），新增 {added} 个文件：{config_path}")
                 return True
-            errors.append(
-                f"{name}: 压缩包不完整，仍缺少 {', '.join(still_missing[:5])}"
-            )
-            logger.warning(
-                f"[素材] {name} 下载完成但素材仍不完整："
-                f"{', '.join(still_missing[:5])}"
-            )
+            errors.append(f"{name}: 压缩包不完整，仍缺少 {', '.join(still_missing[:5])}")
+            logger.warning(f"[素材] {name} 下载完成但素材仍不完整：{', '.join(still_missing[:5])}")
         except (
             urllib.error.URLError,
             TimeoutError,
