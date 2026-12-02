@@ -1,6 +1,6 @@
 [project]
 name = "nonebot-plugin-dancefengbot"
-version = "2026.12.2.2"
+version = "2026.12.2.4"
 description = "为舞立方玩家提供高效便捷的数据查询服务"
 readme = "README.md"
 requires-python = ">=3.11, <4.0"
@@ -44,7 +44,7 @@ build-backend = "uv_build"
 
 
 [tool.bumpversion]
-current_version = "2026.12.1"
+current_version = "2026.12.2.2"
 commit = true
 message = "release: bump vesion from {current_version} to {new_version}"
 tag = true

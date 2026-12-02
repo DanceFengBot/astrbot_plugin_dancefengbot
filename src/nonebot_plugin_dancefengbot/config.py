@@ -72,7 +72,7 @@ gaodeMapKeys:
 _DEFAULT_CURFEW = (
     json.dumps(
         {
-            "enabled": True,
+            "enabled": False,
             "ranges": [{"start": "23:00", "end": "07:00"}],
             "delay": {"min": 3.0, "max": 4.0},
             "admin_bypass": True,
@@ -83,23 +83,11 @@ _DEFAULT_CURFEW = (
     + "\n"
 )
 
-_DEFAULT_BLACKLIST = (
-    json.dumps(
-        {"enabled": 0, "users": [], "groups": []},
-        ensure_ascii=False,
-        indent=2,
-    )
-    + "\n"
-)
-
-_DEFAULT_WHITELIST = _DEFAULT_BLACKLIST
 
 _DEFAULT_FILES: dict[str, str] = {
     "ApiKeys.yml": _DEFAULT_API_KEYS,
     "Curfew.json": _DEFAULT_CURFEW,
     "OfficialMusicIds.json": "[]\n",
-    "WhiteList.json": _DEFAULT_WHITELIST,
-    "BlackList.json": _DEFAULT_BLACKLIST,
     "UserCommands.json": "{}\n",
     "UserTokens.json": "{}\n",
 }

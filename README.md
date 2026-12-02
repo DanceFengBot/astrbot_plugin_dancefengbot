@@ -100,8 +100,6 @@
 | `OfficialMusicIds.json` | 否（推荐） | `[]` | 官谱 ID 列表，可用 `#update all` 更新 |
 | `UserTokens.json` | 否（自动生成） | `{}` | 用户登录 Token，登录后自动写入 |
 | `UserCommands.json` | 否 | `{}` | 预留配置 |
-| `WhiteList.json` / `BlackList.json` | 否 | 未启用、空名单 | 预留名单配置 |
-| `TokenIds.json` | 已废弃 | 不再生成 | 旧版扫码登录 client_id，可删除 |
 | `Images/`、`Fonts/` | 图片功能必填 | 自动下载 | 图片素材与字体 |
 | `cache/` | 否（自动生成） | 空目录 | 图片缓存 |
 
@@ -186,7 +184,7 @@ export DCF_SKIP_ASSETS_DOWNLOAD=1
 
 - `UserTokens.json`：登录后自动写入，包含 `accessToken` / `refreshToken`，
   属于敏感数据，请勿公开分享并定期备份；删除它等同于让用户退出登录。
-- `WhiteList.json` / `BlackList.json` / `UserCommands.json`：预留配置，默认不启用。
+- `UserCommands.json`：预留配置，默认不启用。
 - `TokenIds.json`：旧版二维码登录使用，现已废弃，不再读取或生成。
 
 ### 环境变量
