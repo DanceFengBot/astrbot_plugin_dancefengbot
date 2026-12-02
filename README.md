@@ -4,7 +4,6 @@
 [![pypi](https://img.shields.io/pypi/v/nonebot-plugin-dancefengbot.svg)](https://pypi.python.org/pypi/nonebot-plugin-dancefengbot)
 [![python](https://img.shields.io/badge/python-3.10|3.11|3.12|3.13-blue.svg)](https://www.python.org)
 [![uv](https://img.shields.io/badge/package%20manager-uv-black?style=flat-square&logo=uv)](https://github.com/astral-sh/uv)
-<br/>
 [![ruff](https://img.shields.io/badge/code%20style-ruff-black?style=flat-square&logo=ruff)](https://github.com/astral-sh/ruff)
 [![pre-commit](https://results.pre-commit.ci/badge/github/DanceFengBot/nonebot-plugin-dancefengbot/master.svg)](https://results.pre-commit.ci/latest/github/DanceFengBot/nonebot-plugin-dancefengbot/master)
 
@@ -209,4 +208,6 @@ export DCF_SKIP_ASSETS_DOWNLOAD=1
 ### 指令表
 详见https://www.kdocs.cn/l/ccLRaUCuNMX0。
 ### 🎨 效果图
-如果有效果图的话
+
+<br>
+<img src="https://raw.githubusercontent.com/DanceFengBot/nonebot-plugin-dancefengbot/docs/mydc.png" alt="mydc" style="zoom:90%;" /><img src="https://raw.githubusercontent.com/DanceFengBot/nonebot-plugin-dancefengbot/docs/myrt.png" alt="myrt" style="zoom:30%;" />
