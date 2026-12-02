@@ -210,4 +210,4 @@ export DCF_SKIP_ASSETS_DOWNLOAD=1
 ### 🎨 效果图
 
 <br>
-<img src="https://raw.githubusercontent.com/DanceFengBot/nonebot-plugin-dancefengbot/docs/mydc.png" alt="mydc" style="zoom:90%;" /><img src="https://raw.githubusercontent.com/DanceFengBot/nonebot-plugin-dancefengbot/docs/myrt.png" alt="myrt" style="zoom:30%;" />
+<img src="https://raw.githubusercontent.com/DanceFengBot/nonebot-plugin-dancefengbot/refs/heads/master/docs/mydc.png" alt="mydc" style="zoom:90%;" /><img src="https://raw.githubusercontent.com/DanceFengBot/nonebot-plugin-dancefengbot/refs/heads/master/docs/myrt.png" alt="myrt" style="zoom:30%;" />
