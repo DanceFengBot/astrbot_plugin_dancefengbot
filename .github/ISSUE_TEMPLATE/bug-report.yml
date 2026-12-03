@@ -21,16 +21,20 @@ body:
         2. 然后……
         3. 发生……
     validations:
-      required: false
+      required: true
 
   - type: textarea
     id: expected
     attributes:
       label: 期望的结果
       description: 清晰简洁地描述你期望发生的事情
+    validations:
+      required: true
 
   - type: textarea
     id: logs
     attributes:
       label: 截图或日志
       description: 提供有助于诊断问题的任何日志和截图
+    validations:
+      required: true
