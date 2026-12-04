@@ -209,3 +209,8 @@ export DCF_SKIP_ASSETS_DOWNLOAD=1
 
 <br>
 <img src="https://raw.githubusercontent.com/DanceFengBot/nonebot-plugin-dancefengbot/refs/heads/master/docs/mydc.png" alt="mydc" style="zoom:90%;" /><img src="https://raw.githubusercontent.com/DanceFengBot/nonebot-plugin-dancefengbot/refs/heads/master/docs/myrt.png" alt="myrt" style="zoom:30%;" />
+
+## 💵 支持我们
+本项目为开源项目，接受各种形式的友情捐赠。您的支持将帮助我们持续改进和维护项目
+
+![QRCode](https://github.com/DanceFengBot/nonebot-plugin-dancefengbot/blob/master/docs/qrcode.jpg?raw=true)
