@@ -89,6 +89,14 @@ class DanceFengBot(star.Star):
     @staticmethod
     def _parse(text: str) -> tuple[str, str]:
         text = (text or "").strip()
+        # 引用组件渲染为 [引用消息(昵称: 内容)]；仅剥离消息开头的完整引用块。
+        while text.startswith("[引用消息"):
+            close = text.find(")]", len("[引用消息"))
+            if close < 0:
+                break
+            text = text[close + 2 :].lstrip()
+        if text.startswith("[引用消息]"):
+            text = text[len("[引用消息]") :].lstrip()
         # 去掉 AstrBot 渲染的 At 前缀，否则群里 @ 机器人时 command 变成 "[At:xxx]"
         text = re.sub(r"^(?:\[At:[^\]]*\]\s*)+", "", text)
         if text.startswith(("/", "／")):
