@@ -12,6 +12,7 @@ from functools import lru_cache
 from PIL import ImageFont
 
 from ..config import CONFIG_PATH
+from . import logger
 
 FONTS_DIR: Path = CONFIG_PATH / "Fonts"
 
@@ -56,6 +57,11 @@ def load_font(name: str, size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageF
     if path is None:
         return ImageFont.load_default()
     try:
-        return ImageFont.truetype(str(path), size)
-    except Exception:
+        # TTC 容器显式选择第一个中文字体面，避免平台默认面不一致。
+        index = 0
+        font = ImageFont.truetype(str(path), size, index=index)
+        logger.debug(f"[字体] 已加载：{path.name} size={size} family={font.getname()}")
+        return font
+    except Exception as exc:
+        logger.error(f"[字体] 加载失败：{path} size={size} | {exc}，改用 Pillow 默认字体")
         return ImageFont.load_default()
