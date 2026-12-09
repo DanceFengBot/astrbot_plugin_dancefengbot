@@ -7,6 +7,7 @@ import os
 import sys
 import time
 import random
+import re
 from pathlib import Path
 
 os.environ.setdefault("DCF_SKIP_ASSETS_DOWNLOAD", "1")
@@ -88,6 +89,8 @@ class DanceFengBot(star.Star):
     @staticmethod
     def _parse(text: str) -> tuple[str, str]:
         text = (text or "").strip()
+        # 去掉 AstrBot 渲染的 At 前缀，否则群里 @ 机器人时 command 变成 "[At:xxx]"
+        text = re.sub(r"^(?:\[At:[^\]]*\]\s*)+", "", text)
         if text.startswith(("/", "／")):
             text = text[1:].lstrip()
         words = text.split(None, 1)
