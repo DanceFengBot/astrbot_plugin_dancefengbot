@@ -1,5 +1,16 @@
 
-## ✨ nonebot-plugin-dancefengbot ✨
+# AstrBot 版舞小枫
+
+这是从 `DanceFengBot/nonebot-plugin-dancefengbot` 派生的多适配器分支。当前增加 AstrBot 入口，保留原 NoneBot2 + OneBot V11 实现；后续将继续增加 QQ 官方机器人适配。AstrBot 将本仓库放入 `data/plugins/astrbot_plugin_dancefengbot`，重启后启用。依赖见 `requirements.txt`，数据保存在 `data/plugin_data/astrbot_plugin_dancefengbot/DcConfig/`。
+
+在插件配置中设置 `admins` 为管理员用户 ID。AstrBot 入口通过统一消息事件处理，不依赖具体消息平台，后续适配器沿用该入口即可。当前提供二维码与手机号登录、机台查询、个人信息、战力图、分数列表、单曲成绩、创作者信息/作品列表/兑换码生成、兑换码兑换、Token 管理、官谱和封面更新及宵禁/延迟配置。首次缺少图片/字体素材时不会自动下载，需将素材放入 `DcConfig/Images/` 与 `DcConfig/Fonts/`。登录流程可发送“取消”退出。
+
+AstrBot 管理员列表使用 AstrBot 统一用户 ID；涉及敏感兑换码的生成与“Token 查询”仅接受私聊事件。命令分发不依赖平台适配器名称或固定机器人实例。
+
+原 NoneBot2 版本说明与源码仍保留在下文及 `src/nonebot_plugin_dancefengbot/`。
+
+## 原 NoneBot2 安装说明
+
 [![LICENSE](https://img.shields.io/github/license/DanceFengBot/nonebot-plugin-dancefengbot.svg)](./LICENSE)
 [![pypi](https://img.shields.io/pypi/v/nonebot-plugin-dancefengbot.svg)](https://pypi.python.org/pypi/nonebot-plugin-dancefengbot)
 [![python](https://img.shields.io/badge/python-3.10|3.11|3.12|3.13-blue.svg)](https://www.python.org)

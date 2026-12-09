@@ -450,10 +450,16 @@ class _FallbackLogger:
         self._logger.exception(escape(message))
 
 
+_ASTRBOT_RUNTIME = False
 try:  # pragma: no cover - 依赖运行环境
-    from nonebot.log import logger as _base_logger  # 仅用于探测环境
-except Exception:  # 非 NoneBot 环境（单文件脚本 / 本地测试）
-    _base_logger: Any = _FallbackLogger("DanceFengBot")
+    import astrbot  # noqa: F401
+    from astrbot.api import logger as _base_logger
+    _ASTRBOT_RUNTIME = True
+except Exception:
+    try:
+        from nonebot.log import logger as _base_logger
+    except Exception:
+        _base_logger = _FallbackLogger("DanceFengBot")
 
 
 # 注意：这里**不使用** ``opt(depth=...)`` 修正归属。
@@ -480,9 +486,9 @@ class _ScopedLogger:
 # 插件统一日志出口，NoneBot 环境中即为控制台输出
 logger: Any = _ScopedLogger()
 
-# 初始化日志：先登记按日期落盘的日志文件（记录全部日志），
-# 再追加插件控制台 sink（幂等；NoneBot 默认 LOG_LEVEL=INFO 时也能看到调试信息）
-setup_logging()
+# NoneBot 管理自己的 loguru sink；AstrBot 使用框架 logger，不改写其全局日志格式。
+if not _ASTRBOT_RUNTIME:
+    setup_logging()
 
 
 @_safe

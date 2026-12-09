@@ -45,11 +45,20 @@ from datetime import time as dt_time
 from datetime import datetime
 from dataclasses import field, dataclass
 
-from nonebot.matcher import Matcher
-from nonebot.message import run_preprocessor
-from nonebot.adapters import Event
-from nonebot.exception import IgnoredException
-from nonebot.adapters.onebot.v11 import MessageEvent
+try:
+    from nonebot.matcher import Matcher
+    from nonebot.message import run_preprocessor
+    from nonebot.adapters import Event
+    from nonebot.exception import IgnoredException
+    from nonebot.adapters.onebot.v11 import MessageEvent
+except ImportError:
+    from typing import Any
+
+    Matcher = Event = MessageEvent = Any
+    IgnoredException = RuntimeError
+
+    def run_preprocessor(function):
+        return function
 
 from .deps import is_admin_user
 from .utils import logger

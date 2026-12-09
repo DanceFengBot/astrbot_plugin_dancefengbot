@@ -19,9 +19,8 @@ import yaml
 
 from .utils import logger
 
-# 机器人管理员（大铃），对应 Java 端 ``PlainTextHandler.adminsSet``。
-# 除此之外，NoneBot 的 ``SUPERUSERS`` 配置同样会被视为管理员。
-ADMINS: set[int] = {2587037271}
+# NoneBot 插件管理员；AstrBot 适配版通过插件配置 admins 管理权限。
+ADMINS: set[int] = set()
 
 # 兼容旧写法：匹配行首 ``enabled=0`` / ``enabled: 1``
 _ENABLED_RE = re.compile(r"^enabled\s*[:=]\s*(.+?)\s*$", re.IGNORECASE | re.MULTILINE)
@@ -149,7 +148,13 @@ def ensure_config() -> None:
 
 
 def validate_config() -> None:
-    """兼容旧入口：启动时确保 ``DcConfig`` 已初始化。"""
+    """启动时确保配置存在；AstrBot 环境不隐式下载大型素材。"""
+    try:
+        import astrbot  # noqa: F401
+    except ImportError:
+        pass
+    else:
+        os.environ.setdefault("DCF_SKIP_ASSETS_DOWNLOAD", "1")
     ensure_config()
 
 
@@ -186,8 +191,11 @@ def _read_enabled(path: Path) -> bool:
     return match.group(1).strip().strip('",').lower() in _TRUE_VALUES
 
 
-# 模块导入即初始化：首次运行自动创建 DcConfig（已有文件不覆盖）
-validate_config()
+# Keep original behavior outside AstrBot; AstrBot configures the private data directory first.
+try:
+    import astrbot  # noqa: F401
+except ImportError:
+    validate_config()
 
 
 class _ApiKeys:

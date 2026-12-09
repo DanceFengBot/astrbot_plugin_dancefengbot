@@ -1,0 +1,6 @@
+name: astrbot_plugin_dancefengbot
+display_name: 舞小枫
+desc: 舞立方数据查询、战力分析、机台查询与创作者工具
+version: 2026.12.4
+author: DanceFengBot
+repo: https://github.com/DanceFengBot/astrbot_plugin_dancefengbot

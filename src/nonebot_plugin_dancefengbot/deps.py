@@ -7,15 +7,26 @@ import asyncio
 from pathlib import Path
 from datetime import datetime
 
-from nonebot import get_driver
-from nonebot.rule import Rule
-from nonebot.matcher import Matcher
-from nonebot.adapters.onebot.v11 import (
-    MessageEvent,
-    MessageSegment,
-    GroupMessageEvent,
-    PrivateMessageEvent,
-)
+from typing import Any
+
+try:
+    from nonebot import get_driver
+    from nonebot.rule import Rule
+    from nonebot.matcher import Matcher
+    from nonebot.adapters.onebot.v11 import (
+        MessageEvent,
+        MessageSegment,
+        GroupMessageEvent,
+        PrivateMessageEvent,
+    )
+except ImportError:  # AstrBot runtime:业务模块无需依赖 NoneBot
+    get_driver = None
+    Rule = Any
+    Matcher = Any
+    MessageEvent = Any
+    MessageSegment = Any
+    GroupMessageEvent = Any
+    PrivateMessageEvent = Any
 
 from . import store
 from .token import Token
@@ -27,28 +38,29 @@ ON_INVALID = "小枫看到登录身份过期了💦\n重新私信登录恢复吧
 
 # 生成图片的缓存目录：生成完毕后先落盘，再直接发送缓存内的源文件
 CACHE_DIR: Path = CONFIG_PATH / "cache"
-CACHE_DIR.mkdir(parents=True, exist_ok=True)
 
 # 缓存文件名中的日期格式，形如 ``UserInfoImage_2587037271_20261008.png``
 _DATE_FORMAT = "%Y%m%d"
 
 
 async def _is_private(event) -> bool:
-    return isinstance(event, PrivateMessageEvent)
+    return bool(PrivateMessageEvent is not Any and isinstance(event, PrivateMessageEvent))
 
 
 async def _is_group(event) -> bool:
-    return isinstance(event, GroupMessageEvent)
+    return bool(GroupMessageEvent is not Any and isinstance(event, GroupMessageEvent))
 
 
-private_rule = Rule(_is_private)
-group_rule = Rule(_is_group)
+private_rule = Rule(_is_private) if Rule is not Any else None
+group_rule = Rule(_is_group) if Rule is not Any else None
 
 
 def is_admin_user(user_id: int) -> bool:
     if user_id in ADMINS:
         return True
     try:
+        if get_driver is None:
+            return False
         superusers = get_driver().config.superusers
         return str(user_id) in superusers
     except Exception:
@@ -59,7 +71,7 @@ async def _is_admin(event) -> bool:
     return isinstance(event, MessageEvent) and is_admin_user(event.user_id)
 
 
-admin_rule = Rule(_is_admin)
+admin_rule = Rule(_is_admin) if Rule is not Any else None
 
 
 async def to_thread(func, *args, **kwargs):
@@ -102,9 +114,11 @@ def save_generated_image(image_bytes: bytes, method: str, qq: str | int, ext: st
     return path
 
 
-def generated_image_segment(image_bytes: bytes, method: str, qq: str | int, ext: str = "png") -> MessageSegment:
-    """把生成的图片存入 ``DcConfig/cache`` 后，以源文件（本地文件路径）形式发送。"""
+def generated_image_segment(image_bytes: bytes, method: str, qq: str | int, ext: str = "png"):
+    """把生成的图片存入 ``DcConfig/cache`` 后返回路径。"""
     path = save_generated_image(image_bytes, method, qq, ext)
+    if MessageSegment is Any:
+        return path
     return MessageSegment.image(path.resolve().as_uri())
 
 
