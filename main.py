@@ -10,12 +10,18 @@ import random
 import re
 from pathlib import Path
 
-os.environ.setdefault("DCF_SKIP_ASSETS_DOWNLOAD", "1")
 sys.path.insert(0, str(Path(__file__).parent / "src"))
 
 from astrbot.api import AstrBotConfig, star
 from astrbot.api.event import AstrMessageEvent, MessageChain, filter
 from astrbot.api.util import get_astrbot_plugin_data_path, session_waiter
+
+# Set the plugin-private config path before importing the business/image modules;
+# those modules resolve and cache asset paths during import.
+os.environ.setdefault(
+    "DCF_CONFIG_PATH",
+    str(Path(get_astrbot_plugin_data_path()) / "astrbot_plugin_dancefengbot" / "DcConfig"),
+)
 
 from nonebot_plugin_dancefengbot import deps, store
 from nonebot_plugin_dancefengbot.api.machine import Machine

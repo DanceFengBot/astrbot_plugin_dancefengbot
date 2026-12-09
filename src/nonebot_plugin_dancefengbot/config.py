@@ -148,13 +148,7 @@ def ensure_config() -> None:
 
 
 def validate_config() -> None:
-    """启动时确保配置存在；AstrBot 环境不隐式下载大型素材。"""
-    try:
-        import astrbot  # noqa: F401
-    except ImportError:
-        pass
-    else:
-        os.environ.setdefault("DCF_SKIP_ASSETS_DOWNLOAD", "1")
+    """启动时确保配置及图片/字体素材存在。"""
     ensure_config()
 
 
