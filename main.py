@@ -60,6 +60,7 @@ class DanceFengBot(star.Star):
         super().__init__(context, config)
         self.config = config or {}
         self.admins = {str(x) for x in self._cfg("admins", [])}
+        self.platform_instance = str(self._cfg("platform_instance", "") or "").strip()
         config_path = Path(get_astrbot_plugin_data_path()) / "astrbot_plugin_dancefengbot" / "DcConfig"
         os.environ["DCF_CONFIG_PATH"] = str(config_path)
         import nonebot_plugin_dancefengbot.config as plugin_config
@@ -163,6 +164,8 @@ class DanceFengBot(star.Star):
 
     @filter.event_message_type(filter.EventMessageType.ALL)
     async def dispatch(self, event: AstrMessageEvent) -> None:
+        if self.platform_instance and event.get_platform_id() != self.platform_instance:
+            return
         command, args = self._parse(event.message_str)
         if not command:
             return
