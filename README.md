@@ -7,6 +7,8 @@
 
 AstrBot 管理员列表使用 AstrBot 统一用户 ID；涉及敏感兑换码的生成与“Token 查询”仅接受私聊事件。命令分发不依赖平台适配器名称或固定机器人实例。
 
+QQ 官方 Bot 适配：可在私聊或群聊发送“登录”发起二维码登录，扫码后 Token 绑定发起事件的 sender ID；同一会话中可继续使用，取消发送“取消登录”。官方平台事件跳过宵禁与回复延迟，私域平台仍按 `Curfew.json` 配置执行。
+
 原 NoneBot2 版本说明与源码仍保留在下文及 `src/nonebot_plugin_dancefengbot/`。
 
 ## 原 NoneBot2 安装说明

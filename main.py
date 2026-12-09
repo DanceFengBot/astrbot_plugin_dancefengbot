@@ -155,13 +155,17 @@ class DanceFengBot(star.Star):
         command, args = self._parse(event.message_str)
         if not command:
             return
-        settings = current_settings()
-        window = active_window()
-        if window is not None and not (settings.admin_bypass and self._is_admin(event)):
-            return
-        if settings.delay_max > 0:
-            delay = settings.delay_min if settings.delay_min == settings.delay_max else random.uniform(settings.delay_min, settings.delay_max)
-            await asyncio.sleep(max(0, delay))
+        if command == "qr登录":
+            command = "登录"
+        official_platform = event.get_platform_name() == "qq_official"
+        if not official_platform:
+            settings = current_settings()
+            window = active_window()
+            if window is not None and not (settings.admin_bypass and self._is_admin(event)):
+                return
+            if settings.delay_max > 0:
+                delay = settings.delay_min if settings.delay_min == settings.delay_max else random.uniform(settings.delay_min, settings.delay_max)
+                await asyncio.sleep(max(0, delay))
         aliases = {
             "菜单": "help", "帮助": "help", "个人信息": "info", "看看我的": "info", "我的信息": "info", "我的舞立方": "info", "mydc": "info", "mywlf": "info",
             "舞立方登录": "登录", "退出登录": "#logout", "手机号登录": "手机号登录", "验证码登录": "手机号登录",
@@ -171,12 +175,16 @@ class DanceFengBot(star.Star):
             "单曲成绩": "歌曲成绩", "music": "歌曲成绩", "#updatecover": "更新封面", "#clearlogin": "#clearlogin", "#settoken0": "#settoken0",
             "#token0": "#token0", "#refresh": "#refresh", "#token": "#token", "#logout": "#logout", "#save": "#save", "#load": "#load",
             "取消登录": "取消登录", "#clearlogin": "#clearlogin", "#update": "#update",
+            "舞立方登录": "登录", "qr登录": "登录",
         }
         command = aliases.get(command, command)
         if command == "help":
             await event.send("舞小枫：登录、个人信息、看看你的、战力分析、战力分析b30、战力分析ap30、分数列表、歌曲成绩、查找舞立方、我的创作者信息、我的自制谱、生成兑换码、兑换码全家桶、更新封面")
             return
         if command == "登录":
+            if not event.get_sender_id():
+                await event.send("无法识别发起登录的用户，请私聊重试")
+                return
             await self._login(event)
             return
         if command == "手机号登录":
@@ -317,7 +325,8 @@ class DanceFengBot(star.Star):
             if not qr_url:
                 await event.send("二维码获取失败，请稍后再试")
                 return
-            await event.send(MessageChain().url_image(qr_url).message("\n请扫码登录；最长等待 5 分钟，发送“取消登录”可退出。"))
+            prompt = "请扫码登录；最长等待 5 分钟，在本会话发送“取消登录”可退出。"
+            await event.send(MessageChain().url_image(qr_url).message("\n" + prompt))
 
             @session_waiter(timeout=300, record_history_chains=False)
             async def wait_qr(controller, response: AstrMessageEvent):
@@ -329,18 +338,21 @@ class DanceFengBot(star.Star):
                 else:
                     controller.keep(300, reset_timeout=True)
 
-            wait_task = asyncio.create_task(wait_qr(event))
+            waiter_task = asyncio.create_task(wait_qr(event))
+            cancel_task = asyncio.create_task(self._wait_login_cancel(sid))
             poll_task = asyncio.create_task(asyncio.to_thread(builder.get_token))
-            done, pending = await asyncio.wait({wait_task, poll_task}, return_when=asyncio.FIRST_COMPLETED)
-            if wait_task in done and sid in self._login_cancelled:
+            done, _ = await asyncio.wait(
+                {waiter_task, cancel_task, poll_task},
+                return_when=asyncio.FIRST_COMPLETED,
+            )
+            if cancel_task in done or sid in self._login_cancelled:
+                poll_task.cancel()
+                await event.send("登录已取消")
+                return
+            if poll_task not in done:
                 poll_task.cancel()
                 return
-            if wait_task in done:
-                wait_task.cancel()
-                token = poll_task.result()
-            else:
-                wait_task.cancel()
-                token = poll_task.result()
+            token = poll_task.result()
             if token is None:
                 await event.send("登录超时或失败，请重新发送“登录”")
                 return
@@ -349,8 +361,15 @@ class DanceFengBot(star.Star):
             await event.send(f"登录成功，舞立方 ID：{token.user_id}")
             return
         finally:
+            for task in (locals().get("waiter_task"), locals().get("cancel_task"), locals().get("poll_task")):
+                if task is not None and not task.done():
+                    task.cancel()
             self._login_busy.discard(sid)
             self._login_cancelled.discard(sid)
+
+    async def _wait_login_cancel(self, session_id: str) -> None:
+        while session_id not in self._login_cancelled:
+            await asyncio.sleep(0.1)
 
     async def _phone_login(self, event: AstrMessageEvent, phone: str) -> None:
         phone = phone.strip()
