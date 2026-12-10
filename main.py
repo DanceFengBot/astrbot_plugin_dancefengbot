@@ -73,25 +73,28 @@ def _mc(message):
     return message
 
 
-# 只允许私聊使用的命令。
+# 只允许私聊使用的命令：涉及登录凭证（Token）与手机号/短信验证码。
 #
-# 依据原 NoneBot 版（commands/login.py、commands/misc.py、commands/creator.py）：
-# 这些功能要么会回显登录凭证（Token），要么涉及手机号/短信验证码，
-# 要么产出可被滥用的兑换码，在群里执行等于把敏感信息广播给所有人。
-# 注意：`登录`（二维码）不在此列——按需求允许在群聊发起，Token 只绑定发起者。
+# 判断依据是「会不会泄露凭证或手机号」，不是「敏不敏感」：
+# * Token 类：回显就等于把别人的登录态广播到群里；
+# * 手机号登录：会回显手机号、并让群成员看到图形/短信验证码流程。
+#
+# 明确**允许群聊**的：
+# * `登录`（二维码）：个人开发者拿不到陌生人私聊权限，群里扫码是唯一入口，
+#   Token 仍只绑定发起扫码的人；
+# * `退出登录`：只删除发起者自己的本地 Token，不回显任何凭证；
+# * 兑换码生成/兑换：产出的是可用兑换码，群里使用是设计意图，不涉及账号凭证。
 PRIVATE_ONLY_COMMANDS = frozenset(
     {
         "手机号登录",
-        "生成兑换码",
-        "全家桶",
+        "验证码登录",
         "#token",
         "#token0",
-        "#setToken0",  # 命令在别名表里统一成 #settoken0
+        "#setToken0",  # 别名表会统一成 #settoken0，两个键都留一份
         "#settoken0",
         "#refresh",
-        "#logout",
         "#clearlogin",
-        "#save",  # 需要管理员，且会回显 Token 条数，群里无意义
+        "#save",
         "#load",
     }
 )
@@ -292,10 +295,9 @@ class DanceFengBot(star.Star):
         command = aliases.get(command, command)
 
         # 私聊专用命令统一在这里拦一次，避免每个分支各写一遍、漏掉其一。
-        # 兑换码本身（15 位）也走这条规则：群里贴码就等于公开。
-        is_code = len(command) == 15 and command.isalnum()
-        if (is_code or _is_private_only(command)) and not event.is_private_chat():
-            await event.send(_mc("该功能仅支持私聊使用，请私聊我"))
+        # 只有 Token / 手机号类命令要求私聊；扫码登录与兑换码在群里照常可用。
+        if _is_private_only(command) and not event.is_private_chat():
+            await event.send(_mc("该功能涉及账号凭证，仅支持私聊使用"))
             return
 
         if command == "help":
@@ -303,7 +305,7 @@ class DanceFengBot(star.Star):
             return
         if command == "登录":
             if not event.get_sender_id():
-                await event.send(_mc("无法识别发起登录的用户，请私聊重试"))
+                await event.send(_mc("无法识别发起登录的用户，请换个方式重试"))
                 return
             await self._login(event)
             return
