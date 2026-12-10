@@ -1,17 +1,16 @@
-"""同步 HTTP 工具，对应 Java 端 ``com.Tools.HttpUtil``。
+"""异步 HTTP 工具，对应 Java 端 ``com.Tools.HttpUtil``。
 
-基于 ``httpx`` 的同步客户端实现，接口形态与 OkHttp 的阻塞式调用保持一致。
-在 NoneBot 事件处理中，这些阻塞调用应通过 ``asyncio.to_thread`` 放入线程池执行，
-从而避免阻塞事件循环。
+基于 ``httpx.AsyncClient`` 实现，所有请求均为协程，调用方直接 ``await``，
+不会阻塞事件循环。
 
-调试日志（输出到控制台）：
+调试日志（输出到 NoneBot 的 logger）：
 
 * 每个请求都会打印 **请求链接**（含 method，敏感参数自动掩码）；
 * 每个请求都会打印 **请求结果**：成功时为状态码 / 耗时 / 响应体大小，
   失败时为详细错误信息（超时、连接失败、DNS 解析失败、响应体读取失败等）。
 
 状态码 >= 400 仍按原有约定返回 ``httpx.Response``（交由调用方判断），
-但会额外打印一条告警日志，便于在控制台直接定位问题。
+但会额外打印一条告警日志，便于直接定位问题。
 """
 
 from __future__ import annotations
@@ -19,16 +18,16 @@ from __future__ import annotations
 import time
 import urllib.parse
 from typing import Any
-from dataclasses import dataclass
+from pathlib import Path
 from collections.abc import Callable
 
 import httpx
-
-from . import logger as log
+from nonebot import logger
 
 _TIMEOUT = httpx.Timeout(30.0, connect=15.0)
 
-_client = httpx.Client(timeout=_TIMEOUT, follow_redirects=True)
+# 全局共享的异步客户端：连接复用，避免每次请求重新握手
+_client: httpx.AsyncClient | None = None
 
 # URL 中需要掩码的参数名（小写比较）
 _SENSITIVE_QUERY_KEYS: frozenset[str] = frozenset(
@@ -48,12 +47,26 @@ _SENSITIVE_QUERY_KEYS: frozenset[str] = frozenset(
 _MASK = "***"
 
 
-@dataclass(frozen=True)
-class _RequestInfo:
-    """一次请求的上下文，用于把请求日志与结果日志对应起来。"""
+def get_client() -> httpx.AsyncClient:
+    """返回全局 ``AsyncClient``，首次调用时创建。"""
+    global _client
+    if _client is None or _client.is_closed:
+        _client = httpx.AsyncClient(timeout=_TIMEOUT, follow_redirects=True)
+    return _client
 
-    method: str
-    url: str
+
+def set_client(client: httpx.AsyncClient | None) -> None:
+    """替换全局客户端（测试注入 mock transport 时使用）。"""
+    global _client
+    _client = client
+
+
+async def close_client() -> None:
+    """关闭全局客户端，供插件停止时调用。"""
+    global _client
+    client, _client = _client, None
+    if client is not None and not client.is_closed:
+        await client.aclose()
 
 
 def _redact_query(url: str) -> str:
@@ -129,28 +142,56 @@ def _describe_error(exc: BaseException) -> str:
     return f"{kind} | {type(exc).__name__}: {detail}"
 
 
-def _request(
+def _log_request(method: str, url: str, context: str) -> None:
+    label = f"[{context}] " if context else ""
+    logger.info(f"→ HTTP {label}{method} {url}")
+
+
+def _log_response(
+    method: str,
+    url: str,
+    status: int | None,
+    elapsed_ms: int | None = None,
+    length: int | None = None,
+    context: str = "",
+) -> None:
+    label = f"[{context}] " if context else ""
+    detail = [f"状态码 {status}" if status is not None else "状态码 -"]
+    if elapsed_ms is not None:
+        detail.append(f"耗时 {elapsed_ms}ms")
+    if length is not None:
+        detail.append(f"响应体 {length} 字节")
+    logger.info(f"← HTTP {label}{method} {url} | " + " | ".join(detail))
+
+
+def _log_error(method: str, url: str, message: str, elapsed_ms: int | None = None, context: str = "") -> None:
+    label = f"[{context}] " if context else ""
+    suffix = f" (耗时 {elapsed_ms}ms)" if elapsed_ms is not None else ""
+    logger.error(f"✗ HTTP {label}{method} {url} | 请求失败：{message}{suffix}")
+
+
+async def _request(
     method: str,
     url: str,
     context: str,
-    sender: Callable[[], httpx.Response],
+    sender: Callable[[], Any],
     detail: str = "",
 ) -> httpx.Response | None:
     """统一的请求执行与日志记录：请求链接 + 请求结果（状态码 / 详细错误）。"""
     safe_url = _redact_query(url)
-    log.log_http_request(method, safe_url, context)
+    _log_request(method, safe_url, context)
 
     start = time.perf_counter()
     try:
-        resp = sender()
+        resp = await sender()
     except Exception as exc:  # 任何网络异常都只返回 None
         elapsed = int((time.perf_counter() - start) * 1000)
-        log.log_http_error(method, safe_url, _describe_error(exc), elapsed, context)
+        _log_error(method, safe_url, _describe_error(exc), elapsed, context)
         return None
 
     elapsed = int((time.perf_counter() - start) * 1000)
     size = _size_brief(resp)
-    log.log_http_response(method, safe_url, resp.status_code, elapsed, size if size >= 0 else None, context)
+    _log_response(method, safe_url, resp.status_code, elapsed, size if size >= 0 else None, context)
 
     # 仅在异常或重定向时才输出额外细节，避免正常请求刷屏
     notes: list[str] = []
@@ -161,8 +202,9 @@ def _request(
         notes.append(f"发生重定向 {len(hops)} 次 -> {_redact_query(str(resp.url))}")
     if detail:
         notes.append(detail)
+    label = f"[{context}] " if context else ""
     for note in notes:
-        log.log_step(context, note)
+        logger.debug(f"{label}{note}")
     return resp
 
 
@@ -171,26 +213,26 @@ def _text(resp: httpx.Response) -> str:
     try:
         return resp.text
     except Exception as exc:  # 编码 / 连接中断
-        log.log_http_error("(body)", "(响应体读取)", _describe_error(exc))
+        _log_error("(body)", "(响应体读取)", _describe_error(exc))
         return ""
 
 
-def http_get(
+async def http_get(
     url: str,
     headers: dict | None = None,
     context: str = "",
 ) -> httpx.Response | None:
     """GET 请求，失败返回 ``None``。"""
-    return _request(
+    return await _request(
         "GET",
         url,
         context,
-        lambda: _client.get(url, headers=headers),
+        lambda: get_client().get(url, headers=headers),
         _headers_brief(headers),
     )
 
 
-def http_post(
+async def http_post(
     url: str,
     headers: dict | None = None,
     data=None,
@@ -201,32 +243,32 @@ def http_post(
     ``data`` 为 ``dict`` 时以 ``application/x-www-form-urlencoded`` 编码；
     为 ``str`` 时按原样作为请求体。
     """
-    return _request(
+    return await _request(
         "POST",
         url,
         context,
-        lambda: _client.post(url, headers=headers, data=data),
+        lambda: get_client().post(url, headers=headers, data=data),
         f"{_headers_brief(headers)}；{_body_brief(data)}",
     )
 
 
-def http_put(
+async def http_put(
     url: str,
     headers: dict | None = None,
     data=None,
     context: str = "",
 ) -> httpx.Response | None:
     """PUT 请求，失败返回 ``None``。"""
-    return _request(
+    return await _request(
         "PUT",
         url,
         context,
-        lambda: _client.put(url, headers=headers, data=data),
+        lambda: get_client().put(url, headers=headers, data=data),
         f"{_headers_brief(headers)}；{_body_brief(data)}",
     )
 
 
-def fetch_url(
+async def fetch_url(
     url: str,
     headers: dict | None = None,
     context: str = "",
@@ -237,50 +279,79 @@ def fetch_url(
     会打印对应的调试日志。
     """
     safe_url = _redact_query(url)
-    log.log_http_request("GET", safe_url, context or "资源下载")
+    context = context or "资源下载"
+    _log_request("GET", safe_url, context)
 
     start = time.perf_counter()
     try:
-        with _client.stream("GET", url, headers=headers) as resp:
+        async with get_client().stream("GET", url, headers=headers) as resp:
             if resp.status_code != 200:
                 elapsed = int((time.perf_counter() - start) * 1000)
-                log.log_http_response("GET", safe_url, resp.status_code, elapsed, context=context or "资源下载")
-                log.log_step(
-                    context or "资源下载",
-                    f"状态码非 200，放弃下载：{resp.status_code}",
-                )
+                _log_response("GET", safe_url, resp.status_code, elapsed, context=context)
+                logger.debug(f"[{context}] 状态码非 200，放弃下载：{resp.status_code}")
                 return None
             chunks: list[bytes] = []
-            for chunk in resp.iter_bytes():
+            async for chunk in resp.aiter_bytes():
                 chunks.append(chunk)
             payload = b"".join(chunks)
             elapsed = int((time.perf_counter() - start) * 1000)
-            log.log_http_response(
-                "GET",
-                safe_url,
-                resp.status_code,
-                elapsed,
-                len(payload),
-                context or "资源下载",
-            )
+            _log_response("GET", safe_url, resp.status_code, elapsed, len(payload), context)
             return payload
     except Exception as exc:  # 任何网络异常都只返回 None
         elapsed = int((time.perf_counter() - start) * 1000)
-        log.log_http_error("GET", safe_url, _describe_error(exc), elapsed, context or "资源下载")
+        _log_error("GET", safe_url, _describe_error(exc), elapsed, context)
         return None
 
 
-def get_bytes_from_url(url: str) -> bytes | None:
+async def download_file(
+    url: str,
+    target: Path,
+    headers: dict | None = None,
+    context: str = "",
+    max_bytes: int | None = None,
+    on_progress: Callable[[int, int], None] | None = None,
+) -> int:
+    """流式下载到文件，返回写入字节数；失败时抛出异常。
+
+    用于体积较大的素材包下载：边下边写，``on_progress(已下载, 总大小)``
+    可用于输出进度日志（总大小未知时为 ``0``）。
+    """
+    safe_url = _redact_query(url)
+    context = context or "资源下载"
+    _log_request("GET", safe_url, context)
+
+    start = time.perf_counter()
+    written = 0
+    target.parent.mkdir(parents=True, exist_ok=True)
+    async with get_client().stream("GET", url, headers=headers) as resp:
+        if resp.status_code != 200:
+            raise RuntimeError(f"HTTP {resp.status_code}")
+        raw_length = resp.headers.get("Content-Length")
+        total = int(raw_length) if raw_length and raw_length.isdigit() else 0
+        with target.open("wb") as handle:
+            async for chunk in resp.aiter_bytes(1024 * 1024):
+                handle.write(chunk)
+                written += len(chunk)
+                if max_bytes is not None and written > max_bytes:
+                    raise RuntimeError("下载内容超过大小上限，已中止")
+                if on_progress is not None:
+                    on_progress(written, total)
+    elapsed = int((time.perf_counter() - start) * 1000)
+    _log_response("GET", safe_url, 200, elapsed, written, context)
+    return written
+
+
+async def get_bytes_from_url(url: str) -> bytes | None:
     """下载 URL 资源为字节，失败返回 ``None``。"""
     if not url:
-        log.log_step("资源下载", "URL 为空，跳过下载")
+        logger.debug("[资源下载] URL 为空，跳过下载")
         return None
-    return fetch_url(url, context="资源下载")
+    return await fetch_url(url, context="资源下载")
 
 
-def get_text(url: str) -> str:
+async def get_text(url: str) -> str:
     """下载 URL 资源为文本，失败返回空字符串。"""
-    data = get_bytes_from_url(url)
+    data = await get_bytes_from_url(url)
     if not data:
         return ""
     return data.decode("utf-8", errors="ignore")

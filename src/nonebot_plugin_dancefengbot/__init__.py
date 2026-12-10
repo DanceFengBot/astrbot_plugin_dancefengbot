@@ -13,6 +13,8 @@ from nonebot import get_driver, on_request
 from nonebot.plugin import PluginMetadata
 from nonebot.adapters.onebot.v11 import Bot, FriendRequestEvent
 
+from .config import Config
+
 __version__ = "2026.12.1"
 
 __plugin_meta__ = PluginMetadata(
@@ -20,15 +22,20 @@ __plugin_meta__ = PluginMetadata(
     description="舞立方查询、战力分析、创作者工具与扫码登录的 NoneBot2 插件",
     usage="私聊发送「登录」扫码绑定账号；发送「菜单」查看全部指令。",
     type="application",
-    homepage="https://github.com/DanceFengBot/DanceFengBot-Python",
+    homepage="https://github.com/DanceFengBot/nonebot-plugin-dancefengbot",
     supported_adapters={"~onebot.v11"},
+    config=Config,
 )
 
 # 导入 curfew 即注册全局的宵禁拦截与回复延迟（对所有功能生效）
+from nonebot import logger
+
 from . import store, curfew
 from .deps import clear_cache
-from .utils import logger
+from .assets import ensure_assets
+from .config import DATA_DIR
 from .commands import misc, login, info_ratio  # noqa: F401  # 注册命令
+from .utils.http import close_client
 
 # 黑名单 / 白名单：导入即加载配置文件并注册全局拦截器
 # from . import access_list as _access_list  # 需在日志初始化之后导入
@@ -89,20 +96,20 @@ def _log_startup_ready() -> None:
 
 
 # ---------------------------------------------------------------- Token 刷新任务
-def refresh_all_tokens() -> None:
+async def refresh_all_tokens() -> None:
     """刷新全部 Token 并落盘（对应 Java 端 RefreshTokenJob）。"""
     total = len(store.user_tokens_map)
     logger.info(f"[定时任务] 开始刷新全部 Token，共 {total} 条")
     valid = 0
     for qq, token in list(store.user_tokens_map.items()):
         try:
-            if token.refresh():
+            if await token.refresh():
                 valid += 1
             else:
                 logger.warning(f"[定时任务] QQ={qq} 的 Token 刷新失败")
         except Exception:
             logger.exception(f"[定时任务] QQ={qq} 刷新 token 异常")
-    store.save_tokens()
+    await asyncio.to_thread(store.save_tokens)
     logger.info(f"#读取共{total}个token，有效token共{valid}个")
 
 
@@ -124,7 +131,7 @@ def _setup_scheduler() -> None:
         )
         logger.debug("[定时任务] 已注册每日 03:10 的 Token 刷新任务")
 
-        # 图片缓存只服务当天的消息发送，每天 0:00 清空 DcConfig/cache
+        # 图片缓存只服务当天的消息发送，每天 0:00 清空缓存目录
         scheduler.add_job(
             clear_cache,
             "cron",
@@ -155,8 +162,10 @@ def _setup_scheduler() -> None:
 @driver.on_startup
 async def _on_startup() -> None:
     global _STARTED
+    logger.info("[启动] 检查图片/字体素材")
+    await ensure_assets(DATA_DIR)
     logger.info("[启动] 开始加载本地 Token 文件")
-    store.user_tokens_map = store.load_tokens(False)
+    store.user_tokens_map = await asyncio.to_thread(store.load_tokens)
     logger.info(f"刷新加载成功！共{len(store.user_tokens_map)}条")
     # 停机期间错过 0:00 清理时，启动后补一次（仅清掉非当天的图片缓存）
     await asyncio.to_thread(clear_cache, keep_current_day=True)
@@ -169,8 +178,9 @@ async def _on_startup() -> None:
 @driver.on_shutdown
 async def _on_shutdown() -> None:
     logger.info("[关闭] 正在保存 Token")
-    n = store.save_tokens()
+    n = await asyncio.to_thread(store.save_tokens)
     logger.info(f"保存成功！共{n}条")
+    await close_client()
     logger.info("[关闭] 机器人已停止，可以安全退出")
 
 

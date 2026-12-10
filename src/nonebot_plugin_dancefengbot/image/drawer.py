@@ -6,8 +6,8 @@ import io
 from pathlib import Path
 
 from PIL import Image, ImageDraw
+from nonebot import logger
 
-from ..utils import logger
 from .effect import TextEffect, ImageEffect
 from ..utils.http import get_bytes_from_url
 
@@ -32,7 +32,7 @@ def make_round_corner(img: Image.Image, arc_w: int, arc_h: int) -> Image.Image:
     return out
 
 
-def read_image(source: str | None) -> Image.Image | None:
+async def read_image(source: str | None) -> Image.Image | None:
     """从 URL / 文件 / 相对路径读取图片，失败返回 ``None``。"""
     if not source:
         logger.debug("[图片读取] 未提供图片来源，跳过")
@@ -40,18 +40,18 @@ def read_image(source: str | None) -> Image.Image | None:
     s = str(source).strip()
     data: bytes | None = None
     if s.startswith(("http://", "https://")):
-        data = get_bytes_from_url(s)
+        data = await get_bytes_from_url(s)
     elif s.startswith("/"):
-        data = get_bytes_from_url(CDN_BASE + s)
+        data = await get_bytes_from_url(CDN_BASE + s)
     else:
         p = Path(s)
-        if p.exists():
+        if p.exists():  # noqa: ASYNC240 - 仅一次轻量的本地存在性检查
             try:
                 return Image.open(p).convert("RGBA")
             except Exception as exc:
                 logger.error(f"[图片读取] 本地图片打开失败：{p} | {exc}")
                 return None
-        data = get_bytes_from_url(CDN_BASE + "/" + s)
+        data = await get_bytes_from_url(CDN_BASE + "/" + s)
     if not data:
         logger.error(f"[图片读取] 图片下载失败，返回空：{s}")
         return None

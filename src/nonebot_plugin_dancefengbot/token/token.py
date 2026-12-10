@@ -5,7 +5,8 @@ from __future__ import annotations
 import time
 from typing import Any
 
-from ..utils import logger
+from nonebot import logger
+
 from ..utils.http import http_get, http_post
 
 _BASE = "https://dancedemo.shenghuayule.com/Dance"
@@ -32,10 +33,10 @@ class Token:
     def bearer_token(self) -> str:
         return "bearer " + (self.access_token or "")
 
-    def check_available(self) -> bool:
+    async def check_available(self) -> bool:
         """通过查看账户未读消息检测 Token 是否可用。"""
         logger.debug(f"[Token] 检测可用性：userId={self.user_id}")
-        resp = http_get(
+        resp = await http_get(
             f"{_BASE}/api/Message/GetUnreadCount",
             headers={"Authorization": self.bearer_token},
             context="Token可用性检测",
@@ -48,13 +49,13 @@ class Token:
             logger.debug(f"[Token] userId={self.user_id} 检测通过")
         return not (not self.available or self.access_token is None or self.refresh_token is None)
 
-    def refresh(self) -> bool:
+    async def refresh(self) -> bool:
         """刷新 Token，成功返回 ``True``。"""
         if not self.available:
             logger.warning(f"[Token] userId={self.user_id} 当前不可用，跳过刷新")
             return False
         logger.debug(f"[Token] 开始刷新：userId={self.user_id}")
-        resp = http_post(
+        resp = await http_post(
             f"{_BASE}/token",
             headers={"content-type": "application/x-www-form-urlencoded"},
             data={

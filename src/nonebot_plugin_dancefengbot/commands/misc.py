@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 import time
 
-from nonebot import on_regex, on_command, on_fullmatch
+from nonebot import logger, on_regex, on_command, on_fullmatch
 from nonebot.params import CommandArg, ArgPlainText
 from nonebot.matcher import Matcher
 from nonebot.adapters.onebot.v11 import Message
@@ -13,7 +13,6 @@ from nonebot.adapters.onebot.v11.event import GroupMessageEvent, PrivateMessageE
 
 from .. import store
 from ..deps import (
-    to_thread,
     admin_rule,
     group_rule,
     private_rule,
@@ -21,7 +20,6 @@ from ..deps import (
 )
 from ..music import OFFICIAL_IDS, CoverUpdateBusy, update_ids_from_api, update_official_covers
 from ..token import Token
-from ..utils import logger
 from ..api.machine import Machine
 from ..api.player_music import gain_music_by_code
 
@@ -45,7 +43,7 @@ async def _machine_group(matcher: Matcher, args: Message = CommandArg()) -> None
     if not region or len(region) > 15:
         return
     logger.info(f"[查找机台] 群聊查询地区：{region}")
-    machine_list = await to_thread(Machine.get_machine_list_by_region, region)
+    machine_list = await Machine.get_machine_list_by_region(region)
     if not machine_list:
         logger.warning(f"[查找机台] “{region}” 未找到机台")
         await matcher.finish(f"在“{region}”似乎没有找到舞立方欸...")
@@ -68,7 +66,7 @@ async def _machine_user(matcher: Matcher, args: Message = CommandArg()) -> None:
     if not region:
         await matcher.finish("格式：\n查找舞立方 (地区)")
     logger.info(f"[查找机台] 私聊查询地区：{region}")
-    machine_list = await to_thread(Machine.get_machine_list_by_region, region)
+    machine_list = await Machine.get_machine_list_by_region(region)
     if not machine_list:
         logger.warning(f"[查找机台] “{region}” 未找到机台")
         await matcher.finish("似乎没有找到舞立方诶...")
@@ -98,7 +96,7 @@ async def _gain_music(event: PrivateMessageEvent, matcher: Matcher) -> None:
 
     for i, code in enumerate(codes[:24], start=1):
         await matcher.send(f'#{i} 小枫在努力兑换 "{code}" ...')
-        resp = await to_thread(gain_music_by_code, token, code)
+        resp = await gain_music_by_code(token, code)
         if resp is None:
             logger.error(f"[兑换码] 第 {i} 个请求失败，中断兑换流程：code={code}")
             return
@@ -126,7 +124,7 @@ async def _save(matcher: Matcher) -> None:
 
 @load_cmd.handle()
 async def _load(matcher: Matcher) -> None:
-    store.user_tokens_map = store.load_tokens(False)
+    store.user_tokens_map = store.load_tokens()
     logger.info(f"[Token管理] 手动加载 Token 共 {len(store.user_tokens_map)} 条")
     await matcher.finish(f"不刷新加载成功！共{len(store.user_tokens_map)}条")
 
@@ -197,7 +195,7 @@ async def _refresh_token(event, matcher: Matcher) -> None:
     if isinstance(event, GroupMessageEvent):
         await matcher.finish("私聊才能用的辣！")
     logger.info(f"[Token管理] QQ={qq} 请求强制刷新 Token")
-    if await to_thread(token.refresh):
+    if await token.refresh():
         await matcher.finish(f"#Token已强制刷新#\n\n{token}")
     logger.error(f"[Token管理] QQ={qq} 强制刷新 Token 失败")
     await matcher.finish("刷新失败，请重新登录！")
@@ -223,7 +221,7 @@ async def _set_default_token_got(matcher: Matcher, raw: str = ArgPlainText("toke
     access, refresh = parts[0].strip(), parts[1].strip()
     token = Token(0, access, refresh, int(time.time() * 1000))
     logger.info("[Token管理] 正在校验默认 Token 可用性")
-    if await to_thread(token.check_available):
+    if await token.check_available:
         store.user_tokens_map["0"] = token
         logger.info("[Token管理] 默认 Token 设置成功")
         await matcher.finish(f"默认Token设置成功：\n\n{token}")
@@ -241,7 +239,7 @@ async def _hot_update(matcher: Matcher, args: Message = CommandArg()) -> None:
         return
     logger.info(f"[热更新] 收到 #update 参数：{param}")
     if param in ("all", "official"):
-        ok = await to_thread(update_ids_from_api)
+        ok = await update_ids_from_api()
         if ok:
             await matcher.send(f"官谱 ID 已更新，共 {len(OFFICIAL_IDS)} 个。")
         else:
@@ -269,7 +267,7 @@ async def _update_cover(event, matcher: Matcher, args: Message = CommandArg()) -
     logger.info(f"[封面更新] QQ={getattr(event, 'user_id', '?')} 触发更新（force={force}）")
     await matcher.send("开始更新官方曲目封面，请稍候…（首次需要下载较多图片）")
     try:
-        result = await to_thread(update_official_covers, force)
+        result = await update_official_covers(force)
     except CoverUpdateBusy:
         logger.info("[封面更新] 已有更新任务在运行，忽略本次触发")
         await matcher.finish("官方曲目封面正在更新中，请稍后再试～")

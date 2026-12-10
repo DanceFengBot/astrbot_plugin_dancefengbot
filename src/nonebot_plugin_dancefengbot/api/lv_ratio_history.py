@@ -5,8 +5,9 @@ from __future__ import annotations
 import json
 from datetime import datetime
 
+from nonebot import logger
+
 from ..token import Token
-from ..utils import logger
 from ..utils.http import http_get
 
 _URL = "https://dancedemo.shenghuayule.com/Dance/api/User/GetLvRatioHistory"
@@ -18,8 +19,8 @@ class LvRatioHistory:
         self.ratio = ratio
 
     @staticmethod
-    def get(token: Token) -> list["LvRatioHistory"]:
-        resp = http_get(
+    async def get(token: Token) -> list["LvRatioHistory"]:
+        resp = await http_get(
             f"{_URL}?userId={token.user_id}",
             headers={"Authorization": token.bearer_token},
             context="历史战力",

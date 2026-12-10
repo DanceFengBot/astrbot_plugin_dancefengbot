@@ -84,24 +84,26 @@
 
 ## ⚙️ 配置
 
-插件的主要配置不在 `.env` 中，而是在机器人**运行目录**下的 `DcConfig/` 目录：
+插件遵循 NoneBot 插件规范，目录由
+[`nonebot-plugin-localstore`](https://github.com/nonebot/plugin-localstore) 统一管理：
 
-- 默认路径：启动机器人时当前工作目录下的 `DcConfig/`；
-- 首次运行会自动创建目录、默认配置文件和 `DcConfig/README.md`；
-- **已经存在的文件不会被覆盖**，可直接修改；
-- 可以通过环境变量 `DCF_CONFIG_PATH` 指定其它目录。
+- **配置目录**：配置文件（默认位于系统用户目录，可用 `DCF_CONFIG_DIR` 覆盖）；
+- **数据目录**：`Images/`、`Fonts/` 等素材（可用 `DCF_DATA_DIR` 覆盖）；
+- **缓存目录**：消息中发送的临时图片（可用 `DCF_CACHE_DIR` 覆盖），每天 0:00 自动清理；
+- 首次运行会自动创建目录、默认配置文件和说明文件，**已经存在的文件不会被覆盖**；
+- 设置 `LOCALSTORE_USE_CWD=true` 可让 localstore 把目录放到项目目录下。
 
 ### 配置文件一览
 
-| 文件 / 目录 | 必填 | 默认值 | 说明 |
-| --- | :---: | --- | --- |
-| `ApiKeys.yml` | 否 | 空密钥 | 腾讯 OCR、高德地图 Key |
-| `Curfew.json` | 否 | 23:00–07:00 宵禁，延迟 3–4 秒 | 宵禁时段与回复延迟 |
-| `OfficialMusicIds.json` | 否（推荐） | `[]` | 官谱 ID 列表，可用 `#update all` 更新 |
-| `UserTokens.json` | 否（自动生成） | `{}` | 用户登录 Token，登录后自动写入 |
-| `UserCommands.json` | 否 | `{}` | 预留配置 |
-| `Images/`、`Fonts/` | 图片功能必填 | 自动下载 | 图片素材与字体 |
-| `cache/` | 否（自动生成） | 空目录 | 图片缓存 |
+| 文件 / 目录 | 位置 | 必填 | 默认值 | 说明 |
+| --- | --- | :---: | --- | --- |
+| `ApiKeys.yml` | 配置目录 | 否 | 空密钥 | 腾讯 OCR、高德地图 Key |
+| `Curfew.json` | 配置目录 | 否 | 23:00–07:00 宵禁，延迟 3–4 秒 | 宵禁时段与回复延迟 |
+| `OfficialMusicIds.json` | 配置目录 | 否（推荐） | `[]` | 官谱 ID 列表，可用 `#update all` 更新 |
+| `UserTokens.json` | 配置目录 | 否（自动生成） | `{}` | 用户登录 Token，登录后自动写入 |
+| `UserCommands.json` | 配置目录 | 否 | `{}` | 预留配置 |
+| `Images/`、`Fonts/` | 数据目录 | 图片功能必填 | 自动下载 | 图片素材与字体 |
+| `cache/` | 缓存目录 | 否（自动生成） | 空目录 | 图片缓存 |
 
 ### `ApiKeys.yml`
 
@@ -170,8 +172,8 @@ gaodeMapKeys:
 3. 只解压 `Fonts/`、`Images/`，不覆盖已有文件；
 4. 素材约 80 MB，日志每 10 MB 输出一次下载进度。
 
-全部下载源失败时，日志会输出每个源的具体错误，并生成
-`DcConfig/ASSETS_DOWNLOAD_FAILED.txt`，其中包含手动下载步骤；机器人仍可启动，
+全部下载源失败时，日志会输出每个源的具体错误，并在数据目录生成
+`ASSETS_DOWNLOAD_FAILED.txt`，其中包含手动下载步骤；机器人仍可启动，
 文字功能可用，图片功能暂不可用。
 
 如果不希望自动下载，可设置：
@@ -191,11 +193,14 @@ export DCF_SKIP_ASSETS_DOWNLOAD=1
 
 | 变量 | 默认值 | 说明 |
 | --- | --- | --- |
-| `DCF_CONFIG_PATH` | `./DcConfig` | 指定 DcConfig 目录 |
+| `DCF_CONFIG_DIR` | localstore 配置目录 | 覆盖配置文件目录 |
+| `DCF_DATA_DIR` | localstore 数据目录 | 覆盖图片/字体数据目录 |
+| `DCF_CACHE_DIR` | localstore 缓存目录 | 覆盖图片缓存目录 |
+| `DCF_CONFIG_PATH` | 未设置 | 旧版变量，等价于 `DCF_CONFIG_DIR`（已弃用） |
 | `DCF_SKIP_ASSETS_DOWNLOAD` | 未设置 | 设为 `1` / `true` 时跳过图片/字体自动下载 |
-| `DANCEFENG_DEBUG` | 启用 | 设为 `0` 关闭插件调试输出 |
-| `DANCEFENG_LOG_LEVEL` | `DEBUG` | 插件控制台日志级别 |
-| `DANCEFENG_LOG_DIR` | `./logs` | 日志目录；设为 `0` 关闭文件日志 |
+
+日志统一使用 NoneBot 的 `logger`，级别由 NoneBot 的 `LOG_LEVEL` 等配置控制，
+插件不会再自行添加日志文件或修改日志输出。
 
 ### NoneBot 配置
 

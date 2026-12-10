@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from nonebot import logger
+
 from ..token import Token
-from ..utils import logger
 from ..utils.http import http_get
 
 _URL = "https://dancedemo.shenghuayule.com/Dance/api/Match/GetQuanMinSeasons"
@@ -23,8 +24,8 @@ class Ladder:
         self.is_topest = False
 
     @staticmethod
-    def get(token: Token) -> list["Ladder"]:
-        resp = http_get(
+    async def get(token: Token) -> list["Ladder"]:
+        resp = await http_get(
             _URL,
             headers={"Authorization": token.bearer_token},
             context="天梯赛季",

@@ -5,14 +5,15 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from nonebot import logger
+
 from .model import Music
-from ..utils import logger
-from ..config import CONFIG_PATH
+from ..config import CONFIG_DIR
 from ..utils.http import http_get
 
 OFFICIAL_IDS: set[int] = set()
 
-_OFFICIAL_IDS_FILE = CONFIG_PATH / "OfficialMusicIds.json"
+_OFFICIAL_IDS_FILE = CONFIG_DIR / "OfficialMusicIds.json"
 
 
 def update_ids_from_file(path: Path | str | None = None) -> bool:
@@ -28,10 +29,10 @@ def update_ids_from_file(path: Path | str | None = None) -> bool:
         return False
 
 
-def update_ids_from_api(path: Path | str | None = None) -> bool:
+async def update_ids_from_api(path: Path | str | None = None) -> bool:
     global OFFICIAL_IDS
     logger.info("[歌曲] 从接口批量更新官谱 ID 列表")
-    resp = http_get(
+    resp = await http_get(
         "https://dancedemo.shenghuayule.com/Dance/Music/GetMusicList",
         headers={
             "getAdvanced": "true",
@@ -66,8 +67,8 @@ def is_official(id: int) -> bool:
     return id in OFFICIAL_IDS
 
 
-def get_music(id: int) -> Music:
-    resp = http_get(
+async def get_music(id: int) -> Music:
+    resp = await http_get(
         f"https://dancedemo.shenghuayule.com/Dance/MusicData/GetInfo?musicId={id}",
         context=f"歌曲信息(id={id})",
     )

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from nonebot import on_command, on_fullmatch
+from nonebot import logger, on_command, on_fullmatch
 from nonebot.params import Arg, CommandArg, ArgPlainText
 from nonebot.matcher import Matcher
 from nonebot.adapters.onebot.v11 import Message, MessageSegment
@@ -10,13 +10,11 @@ from nonebot.adapters.onebot.v11.event import PrivateMessageEvent
 
 from .. import store
 from ..deps import (
-    to_thread,
     private_rule,
     resolve_token,
     generated_image_segment,
 )
 from ..token import TokenBuilder
-from ..utils import logger
 from ..utils.http import get_bytes_from_url
 from ..api.machine import Machine
 from ..utils.tencent import qr_decode_tencent
@@ -36,11 +34,11 @@ async def _dc_login(event: PrivateMessageEvent, matcher: Matcher) -> None:
 
     builder = TokenBuilder()
     try:
-        qr_url = builder.get_qrcode_url()
+        qr_url = await builder.get_qrcode_url()
     except RuntimeError as e:
         logger.error(f"[二维码登录] 获取二维码失败：{e}")
         await matcher.finish(str(e))
-    qr_bytes = get_bytes_from_url(qr_url)
+    qr_bytes = await get_bytes_from_url(qr_url)
     if not qr_bytes:
         logger.error(f"[二维码登录] 二维码图片下载失败：{qr_url}")
         await matcher.finish("二维码获取失败，请稍后再试")
@@ -53,7 +51,7 @@ async def _dc_login(event: PrivateMessageEvent, matcher: Matcher) -> None:
 
     store.log_status.add(qq)
     try:
-        token = await to_thread(builder.get_token)
+        token = await builder.get_token()
         if token is None:
             logger.warning(f"[二维码登录] QQ={qq} 扫码超时")
             await matcher.send("超时啦~ 请重试一下吧！")
@@ -99,7 +97,7 @@ async def _phone_login_start(event: PrivateMessageEvent, matcher: Matcher, args:
         )
 
     builder = PhoneLoginBuilder(number)
-    graph = await to_thread(builder.get_graph_code)
+    graph = await builder.get_graph_code()
     if not graph:
         logger.warning("[手机号登录] 图形验证码获取失败，判定为无效手机号")
         await matcher.finish("无效的手机号！")
@@ -120,7 +118,7 @@ async def _phone_login_graph(matcher: Matcher, graph_code: str = ArgPlainText("g
     if text == "取消":
         logger.info("[手机号登录] 用户主动取消登录")
         await matcher.finish("登录已取消")
-    if not await to_thread(builder.get_sms_code, text):
+    if not await builder.get_sms_code(text):
         logger.warning("[手机号登录] 图形验证码校验未通过")
         await matcher.reject_arg("graph_code", "图形验证码错误，重新发送\n*如需要取消登录请发送“取消”")
     await matcher.send("很棒，你不是一只猫娘！\n验证码已发出，请及时查收并直接发送给舞小枫")
@@ -133,7 +131,7 @@ async def _phone_login_sms(matcher: Matcher, sms_code: str = ArgPlainText("sms_c
     if text == "取消":
         logger.info("[手机号登录] 用户主动取消登录")
         await matcher.finish("登录已取消")
-    token = await to_thread(builder.login, text)
+    token = await builder.login(text)
     if token is None:
         logger.warning("[手机号登录] 短信验证码校验未通过")
         await matcher.reject_arg("sms_code", "验证码错误，重新发送\n*如需要取消登录请发送“取消”")
@@ -184,11 +182,11 @@ async def _borrow_user_qr(matcher: Matcher, msg: Message = Arg("qr")) -> None:
         await matcher.finish("这个不是图片吧...重新发送“借号”吧")
 
     img_url = images[0].data.get("url", "")
-    qr_url = await to_thread(qr_decode_tencent, img_url)
+    qr_url = await qr_decode_tencent(img_url)
     if not qr_url:
         await matcher.finish("没有扫出来！再试一次吧！")
 
-    resp = await to_thread(Machine.qr_login, token, qr_url)
+    resp = await Machine.qr_login(token, qr_url)
     if resp is not None and resp.status_code == 200:
         await matcher.finish("借号成功辣，快来出勤吧！")
     await matcher.finish("二维码失效了，换一个试试看吧")
@@ -208,7 +206,7 @@ async def _machine_login(event, matcher: Matcher, args: Message = CommandArg()) 
         return
     if not link:
         return
-    resp = await to_thread(Machine.qr_login, token, link)
+    resp = await Machine.qr_login(token, link)
     if resp is not None and resp.status_code == 200:
         await matcher.finish("登录成功辣，快来出勤吧！")
     await matcher.finish("链接失效了，换一个试试看吧")

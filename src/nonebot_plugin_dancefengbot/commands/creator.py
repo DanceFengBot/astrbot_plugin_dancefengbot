@@ -13,16 +13,15 @@
 
 from __future__ import annotations
 
-import time
+import asyncio
 
-from nonebot import on_command
+from nonebot import logger, on_command
 from nonebot.params import CommandArg
 from nonebot.matcher import Matcher
 from nonebot.adapters.onebot.v11 import Message, GroupMessageEvent
 
-from ..deps import to_thread, resolve_token
+from ..deps import resolve_token
 from ..token import Token
-from ..utils import logger
 from ..api.maker import MakerInfo, PublishedMusic, generate_music_code
 
 # 作品列表展示时每页数量（QQ 文本消息不宜过长）
@@ -116,12 +115,12 @@ def format_family(entries: list[tuple[PublishedMusic, str]], skipped: int) -> st
     return "\n".join(lines)
 
 
-def _generate_codes(token: Token, music_id: int, count: int) -> list[str]:
+async def _generate_codes(token: Token, music_id: int, count: int) -> list[str]:
     """为一个谱面连续生成 ``count`` 个兑换码（失败会自动提前停止）。"""
     codes: list[str] = []
     consecutive_failures = 0
     for index in range(count):
-        code = generate_music_code(token, music_id, index)
+        code = await generate_music_code(token, music_id, index)
         if code:
             codes.append(code)
             consecutive_failures = 0
@@ -131,11 +130,11 @@ def _generate_codes(token: Token, music_id: int, count: int) -> list[str]:
             if consecutive_failures >= _MAX_CONSECUTIVE_FAILURES:
                 logger.warning(f"[创作者] 连续失败，停止生成：musicId={music_id}")
                 break
-        time.sleep(0.1)
+        await asyncio.sleep(0.1)
     return codes
 
 
-def _generate_family(
+async def _generate_family(
     token: Token,
 ) -> tuple[list[tuple[PublishedMusic, str]], int] | None:
     """为所有已发布谱面各生成一个兑换码。
@@ -145,7 +144,7 @@ def _generate_family(
     charts: list[PublishedMusic] = []
     page = 1
     while len(charts) < _MAX_FAMILY:
-        result = PublishedMusic.get_page(token, page, 15)
+        result = await PublishedMusic.get_page(token, page, 15)
         if result is None:
             if page == 1:
                 return None
@@ -171,13 +170,13 @@ def _generate_family(
     entries: list[tuple[PublishedMusic, str]] = []
     skipped = 0
     for index, music in enumerate(charts):
-        code = generate_music_code(token, music.music_id, index)
+        code = await generate_music_code(token, music.music_id, index)
         if code:
             entries.append((music, code))
         else:
             skipped += 1
             logger.warning(f"[创作者] 全家桶生成失败：musicId={music.music_id}")
-        time.sleep(0.1)
+        await asyncio.sleep(0.1)
     return entries, skipped
 
 
@@ -197,7 +196,7 @@ async def _maker_info(event, matcher: Matcher) -> None:
     if token is None:
         return
 
-    info = await to_thread(MakerInfo.get, token)
+    info = await MakerInfo.get(token)
     if info is None:
         await matcher.finish("创作者信息获取失败，请稍后再试")
     if not info.is_creator:
@@ -238,7 +237,7 @@ async def _my_music(event, matcher: Matcher, args: Message = CommandArg()) -> No
     if token is None:
         return
 
-    result = await to_thread(PublishedMusic.get_page, token, page, _PAGE_SIZE)
+    result = await PublishedMusic.get_page(token, page, _PAGE_SIZE)
     if result is None:
         await matcher.finish("自制谱列表获取失败，请稍后再试")
     items, total = result
@@ -292,7 +291,7 @@ async def _gen_code(event, matcher: Matcher, args: Message = CommandArg()) -> No
 
     logger.info(f"[创作者] QQ={qq} 为歌曲 {music_id} 生成 {count} 个兑换码")
     await matcher.send(f"正在为歌曲 {music_id} 生成 {count} 个兑换码，请稍候…")
-    codes = await to_thread(_generate_codes, token, music_id, count)
+    codes = await _generate_codes(token, music_id, count)
     if not codes:
         logger.warning(f"[创作者] QQ={qq} 歌曲 {music_id} 兑换码全部生成失败（请求 {count} 个）")
         await matcher.finish("兑换码生成失败：可能这首歌不是你发布的，或当前账号没有创作者权限")
@@ -321,7 +320,7 @@ async def _family(event, matcher: Matcher) -> None:
 
     logger.info(f"[创作者] QQ={qq} 请求生成兑换码全家桶")
     await matcher.send("正在整理你的自制谱并生成兑换码，请稍候…")
-    result = await to_thread(_generate_family, token)
+    result = await _generate_family(token)
     if result is None:
         await matcher.finish("自制谱列表获取失败，请稍后再试")
     entries, skipped = result

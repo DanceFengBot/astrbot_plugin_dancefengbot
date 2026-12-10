@@ -10,7 +10,8 @@ import json
 import time
 import hashlib
 
-from . import logger
+from nonebot import logger
+
 from .http import http_post
 from ..config import api_keys
 
@@ -25,7 +26,7 @@ def _sign(key: bytes, msg: str) -> bytes:
     return hmac.new(key, msg.encode("utf-8"), hashlib.sha256).digest()
 
 
-def qr_decode_tencent(img_url: str) -> str:
+async def qr_decode_tencent(img_url: str) -> str:
     """识别图片中的二维码 URL，失败返回空字符串。"""
     secret_id = api_keys.tencent_secret_id
     secret_key = api_keys.tencent_secret_key
@@ -77,7 +78,7 @@ def qr_decode_tencent(img_url: str) -> str:
         "X-TC-Region": _REGION,
     }
 
-    resp = http_post(
+    resp = await http_post(
         f"https://{_HOST}",
         headers=headers,
         data=payload,

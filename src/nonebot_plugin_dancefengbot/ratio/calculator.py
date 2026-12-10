@@ -5,7 +5,8 @@ from __future__ import annotations
 import json
 from typing import TypeVar
 
-from ..utils import logger
+from nonebot import logger
+
 from .recorded import RecordedMusicInfo
 from .rank_music import RankMusicInfo
 from ..utils.http import http_get
@@ -42,11 +43,11 @@ def _get_category_rank_list(json_str: str) -> list[RankMusicInfo]:
     return result
 
 
-def get_all_rank_list(auth: str) -> list[RankMusicInfo]:
+async def get_all_rank_list(auth: str) -> list[RankMusicInfo]:
     url = f"{_BASE}/api/User/GetMyRankNew?musicIndex="
     music_infos: list[RankMusicInfo] = []
     for i in range(2, 7):  # 2 3 4 5 6：国语 粤语 韩语 欧美 其它
-        resp = http_get(
+        resp = await http_get(
             url + str(i),
             headers={"Authorization": auth},
             context=f"战力计算-榜单(musicIndex={i})",
@@ -61,8 +62,8 @@ def get_all_rank_list(auth: str) -> list[RankMusicInfo]:
     return music_infos
 
 
-def get_all_recent_list(auth: str) -> list[RecentMusicInfo]:
-    resp = http_get(
+async def get_all_recent_list(auth: str) -> list[RecentMusicInfo]:
+    resp = await http_get(
         f"{_BASE}/api/User/GetLastPlay",
         headers={"Authorization": auth},
         context="战力计算-最近游玩",
@@ -154,7 +155,7 @@ def get_level_scores_list(
     return valid
 
 
-def get_song_records(auth: str, song_id: int) -> list[RankMusicInfo] | None:
+async def get_song_records(auth: str, song_id: int) -> list[RankMusicInfo] | None:
     """查询歌曲 id 的个人成绩，按难度类型（``MusicLev``）排序返回。
 
     同一难度若存在多条记录（例如同一首歌出现在多个分类里），只保留准确率
@@ -162,7 +163,7 @@ def get_song_records(auth: str, song_id: int) -> list[RankMusicInfo] | None:
     「查询失败」与「没有游玩记录」。
     """
     song_id = int(song_id)
-    all_records = get_all_rank_list(auth)
+    all_records = await get_all_rank_list(auth)
     if not all_records:
         return None
 

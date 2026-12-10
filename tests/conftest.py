@@ -6,6 +6,11 @@ import nonebot
 from pytest_asyncio import is_async_test
 from nonebot.adapters.onebot.v11 import Adapter as OnebotV11Adapter
 
+# 测试时把 localstore 的目录放到仓库内（config/、data/、cache/），避免污染用户目录；
+# 同时跳过素材自动下载（需要外网且体积较大）。
+os.environ.setdefault("LOCALSTORE_USE_CWD", "true")
+os.environ.setdefault("DCF_SKIP_ASSETS_DOWNLOAD", "1")
+
 if Path(".env.dev").exists():
     os.environ["ENVIRONMENT"] = "dev"
 else:

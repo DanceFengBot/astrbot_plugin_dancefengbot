@@ -7,33 +7,31 @@
 * 非官谱：``DanceCubeCover/Custom/CoverData.json``（字段 ``PicPath``）
 
 索引中找不到对应 id 时，退回官方接口 ``MusicData/GetInfo`` 提供的封面地址。
+所有网络请求均为异步，批量补齐封面时使用 ``asyncio`` 并发。
 """
 
 from __future__ import annotations
 
 import io
 import json
+import asyncio
 import threading
 from pathlib import Path
 from collections.abc import Iterable
-from concurrent.futures import ThreadPoolExecutor
 
 from PIL import Image
+from nonebot import logger
 
 from .util import get_music, is_official
-from ..utils import logger
-from ..config import CONFIG_PATH
+from ..config import DATA_DIR
 from ..utils.http import http_get, get_bytes_from_url
 
-official_img_path: Path = CONFIG_PATH / "Images/Cover/OfficialImage"
-custom_img_path: Path = CONFIG_PATH / "Images/Cover/CustomImage"
-cover_img_path: Path = CONFIG_PATH / "Images/Cover"
+official_img_path: Path = DATA_DIR / "Images/Cover/OfficialImage"
+custom_img_path: Path = DATA_DIR / "Images/Cover/CustomImage"
+cover_img_path: Path = DATA_DIR / "Images/Cover"
 
-official_img_path.mkdir(parents=True, exist_ok=True)
-custom_img_path.mkdir(parents=True, exist_ok=True)
-
-# 本地封面索引（由 「更新官方曲目封面」 维护）；远端索引不可用时用它兜底。
-# 与 DcConfig/Images/Cover/CoverData 保持一致的文件格式：
+# 本地封面索引（由「更新官方曲目封面」维护）；远端索引不可用时用它兜底。
+# 与数据目录下 Images/Cover/CoverData 保持一致的文件格式：
 # [{"MusicID": 2, "CoverURL": "https://..."}, ...]
 local_cover_index_file: Path = cover_img_path / "CoverData"
 
@@ -54,7 +52,7 @@ _cover_index_cache: dict[bool, dict[int, str]] = {}
 
 
 def read_local_cover_index() -> dict[int, str]:
-    """读取本地封面索引（``DcConfig/Images/Cover/CoverData``），失败返回空表。"""
+    """读取本地封面索引（数据目录下 ``Images/Cover/CoverData``），失败返回空表。"""
     try:
         data = json.loads(local_cover_index_file.read_text(encoding="utf-8-sig"))
     except FileNotFoundError:
@@ -111,7 +109,7 @@ def save_local_cover_index(urls: dict[int, str]) -> int:
     return len(merged)
 
 
-def _load_cover_index(official: bool, *, force: bool = False) -> dict[int, str]:
+async def _load_cover_index(official: bool, *, force: bool = False) -> dict[int, str]:
     """加载封面索引（按官谱 / 非官谱区分），结果在进程内缓存。
 
     官谱会额外合并本地索引（``CoverData``），远端索引不可用时也能取到封面。
@@ -126,7 +124,7 @@ def _load_cover_index(official: bool, *, force: bool = False) -> dict[int, str]:
     kind = "官谱" if official else "非官谱"
     index: dict[int, str] = {}
 
-    resp = http_get(url, context=f"封面索引({kind})")
+    resp = await http_get(url, context=f"封面索引({kind})")
     if resp is not None:
         try:
             for item in resp.json():
@@ -154,16 +152,17 @@ def _load_cover_index(official: bool, *, force: bool = False) -> dict[int, str]:
     return index
 
 
-def _resolve_cover_url(id: int) -> str:
+async def _resolve_cover_url(id: int) -> str:
     """按官谱 / 非官谱访问对应 JSON 集，用 id 取封面地址；找不到时退回接口地址。"""
     official = is_official(id)
     kind = "官谱" if official else "非官谱"
-    url = _load_cover_index(official).get(id, "")
+    url = (await _load_cover_index(official)).get(id, "")
     if url:
         logger.debug(f"[歌曲封面] id={id}（{kind}）从 JSON 集取到封面：{url}")
         return url
     logger.warning(f"[歌曲封面] id={id}（{kind}）未在 JSON 集中找到封面，改用官方接口地址")
-    return get_music(id).cover_url
+    music = await get_music(id)
+    return music.cover_url
 
 
 def _get_img_path(id: int) -> Path:
@@ -177,36 +176,38 @@ def is_cover_absent(id: int) -> bool:
     return not _get_img_path(id).exists()
 
 
-def download_cover(id: int, url: str | None = None) -> None:
+async def download_cover(id: int, url: str | None = None) -> None:
     """下载 id 对应的封面到封面目录。
 
     默认按官谱 / 非官谱查对应 JSON 集解析地址；传入 ``url`` 时直接使用该地址
     （供「更新官方曲目封面」批量下载时跳过索引查询）。
     """
-    cover_url = url or _resolve_cover_url(id)
-    data = get_bytes_from_url(cover_url) if cover_url else None
+    cover_url = url or await _resolve_cover_url(id)
+    data = await get_bytes_from_url(cover_url) if cover_url else None
     if not data:
         logger.error(f"[歌曲封面] id={id} 封面下载失败，URL 无效：{cover_url!r}")
         raise RuntimeError(f"{id} 的 id 封面 url 无效")
     img = Image.open(io.BytesIO(data))
-    img.convert("RGB").save(_get_img_path(id), "JPEG")
-    logger.debug(f"[歌曲封面] id={id} 封面已保存：{_get_img_path(id)}")
+    target = _get_img_path(id)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    img.convert("RGB").save(target, "JPEG")
+    logger.debug(f"[歌曲封面] id={id} 封面已保存：{target}")
 
 
-def ensure_cover(id: int) -> bool:
+async def ensure_cover(id: int) -> bool:
     """发现封面不存在时自动下载，返回本地是否已有可用封面。"""
     if not is_cover_absent(id):
         return True
     logger.debug(f"[歌曲封面] id={id} 本地缺失，尝试自动下载")
     try:
-        download_cover(id)
+        await download_cover(id)
         return True
     except Exception as exc:
         logger.error(f"[歌曲封面] id={id} 自动下载失败：{exc}")
         return False
 
 
-def ensure_covers(ids: Iterable[int], max_workers: int = 8) -> int:
+async def ensure_covers(ids: Iterable[int], max_workers: int = 8) -> int:
     """批量补齐缺失的封面（并发下载），返回成功补齐的数量。
 
     用于绘制歌曲网格前预取封面：一次性把缺失的封面下好，避免在绘制循环里
@@ -224,14 +225,20 @@ def ensure_covers(ids: Iterable[int], max_workers: int = 8) -> int:
     if not missing:
         return 0
     logger.debug(f"[歌曲封面] 共 {len(missing)} 张封面缺失，开始并发下载：{missing}")
-    workers = max(1, min(max_workers, len(missing)))
-    with ThreadPoolExecutor(max_workers=workers) as pool:
-        done = sum(1 for ok in pool.map(ensure_cover, missing) if ok)
+    semaphore = asyncio.Semaphore(max(1, max_workers))
+
+    async def _one(music_id: int) -> bool:
+        async with semaphore:
+            return await ensure_cover(music_id)
+
+    results = await asyncio.gather(*(_one(music_id) for music_id in missing), return_exceptions=True)
+    done = sum(1 for result in results if result is True)
     logger.debug(f"[歌曲封面] 封面补齐完成：{done}/{len(missing)}")
     return done
 
 
 def get_cover_or_default(id: int) -> Image.Image | None:
+    """读取本地封面，缺失时返回默认封面（不触发下载）。"""
     if is_cover_absent(id):
         logger.debug(f"[歌曲封面] id={id} 本地封面缺失，使用默认封面")
         id = 0

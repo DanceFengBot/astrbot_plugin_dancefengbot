@@ -8,9 +8,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from nonebot import logger
+
 from .token import Token, TokenBuilder
-from .utils import logger
-from .config import CONFIG_PATH
+from .config import CONFIG_DIR
 
 # QQ 号（字符串） -> Token，与 Java 端 HashMap<Long, Token> 一致（键为 QQ 号）
 user_tokens_map: dict[str, Token] = {}
@@ -18,13 +19,13 @@ user_tokens_map: dict[str, Token] = {}
 # 正在登录流程中的 QQ 号
 log_status: set[str] = set()
 
-USER_TOKENS_FILE: Path = CONFIG_PATH / "UserTokens.json"
+USER_TOKENS_FILE: Path = CONFIG_DIR / "UserTokens.json"
 
 
-def load_tokens(refresh: bool = False) -> dict[str, Token]:
-    """从磁盘加载 Token，可选择同时刷新。"""
-    logger.debug(f"[Token存储] 从 {USER_TOKENS_FILE} 加载 Token（refresh={refresh}）")
-    tokens = TokenBuilder.tokens_from_file(USER_TOKENS_FILE, refreshing=refresh)
+def load_tokens() -> dict[str, Token]:
+    """从磁盘加载 Token。"""
+    logger.debug(f"[Token存储] 从 {USER_TOKENS_FILE} 加载 Token")
+    tokens = TokenBuilder.tokens_from_file(USER_TOKENS_FILE)
     logger.info(f"[Token存储] 加载完成，共 {len(tokens)} 条")
     return tokens
 

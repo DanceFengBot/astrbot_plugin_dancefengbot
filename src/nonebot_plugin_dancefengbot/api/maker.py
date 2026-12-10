@@ -9,8 +9,9 @@
 
 from __future__ import annotations
 
+from nonebot import logger
+
 from ..token import Token
-from ..utils import logger
 from ..utils.http import http_get
 
 _BASE = "https://dancedemo.shenghuayule.com/Dance"
@@ -52,13 +53,13 @@ class MakerInfo:
         return self.auth_status != 0 or self.maker_grade > 1 or self.total_profit > 0
 
     @staticmethod
-    def get(token: Token) -> "MakerInfo | None":
+    async def get(token: Token) -> "MakerInfo | None":
         """获取当前账号的创作者信息。
 
         非创作者（接口返回 400/403）时返回一个空对象（``is_creator`` 为假）；
         网络或解析失败返回 ``None``。
         """
-        resp = http_get(
+        resp = await http_get(
             f"{_BASE}/api/User/GetMakerInfo?getProfit=true",
             headers={"Authorization": token.bearer_token},
             context="创作者信息",
@@ -116,12 +117,14 @@ class PublishedMusic:
         self.tags = [str(tag) for tag in tags if tag]
 
     @staticmethod
-    def get_page(token: Token, page: int = 1, pagesize: int = _PAGE_SIZE) -> tuple[list["PublishedMusic"], int] | None:
+    async def get_page(
+        token: Token, page: int = 1, pagesize: int = _PAGE_SIZE
+    ) -> tuple[list["PublishedMusic"], int] | None:
         """获取一页已发布作品，返回 ``(作品列表, 总数)``。
 
         非创作者 / 无权限时返回 ``([], 0)``；网络或解析失败返回 ``None``。
         """
-        resp = http_get(
+        resp = await http_get(
             f"{_BASE}/api/MusicData/GetMyPublishMusic?page={page}&pagesize={pagesize}",
             headers={"Authorization": token.bearer_token},
             context=f"我的自制谱(page={page})",
@@ -161,12 +164,12 @@ class PublishedMusic:
         return items, total
 
 
-def generate_music_code(token: Token, music_id: int, index: int = 0) -> str | None:
+async def generate_music_code(token: Token, music_id: int, index: int = 0) -> str | None:
     """为指定自制谱生成一个兑换码，失败返回 ``None``。
 
     ``index`` 从 0 递增，作为接口的 ``cnt`` 参数（与 DcNana 的批量生成方式一致）。
     """
-    resp = http_get(
+    resp = await http_get(
         f"{_BASE}/api/MusicData/GetMusicCode?musicId={music_id}&cnt={index}",
         headers={"Authorization": token.bearer_token},
         context="生成兑换码",

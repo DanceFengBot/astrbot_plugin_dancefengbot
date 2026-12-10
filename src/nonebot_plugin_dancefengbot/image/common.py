@@ -1,4 +1,8 @@
-"""战力图 / 分数图共享的素材与绘制逻辑。"""
+"""战力图 / 分数图共享的素材与绘制逻辑。
+
+字体等素材在首次使用时才加载（``localstore`` 数据目录中的素材由启动钩子
+异步下载，模块导入时可能尚未就绪）。
+"""
 
 from __future__ import annotations
 
@@ -6,25 +10,42 @@ from functools import cache
 from collections.abc import Sequence
 
 from PIL import Image
+from nonebot import logger
 
-from ..utils import logger
 from .drawer import BLACK, WHITE, ImageDrawer, read_image
 from .effect import TextEffect, ImageEffect
-from ..config import CONFIG_PATH
+from ..config import DATA_DIR
 from ..music.cover import ensure_covers, get_cover_or_default
 from ..utils.fonts import load_font
 from ..ratio.recorded import RecordedMusicInfo
 from ..ratio.acc_grade import AccGrade
 
-RATIO_IMAGE_PATH = CONFIG_PATH / "Images/UserRatioImage"
+RATIO_IMAGE_PATH = DATA_DIR / "Images/UserRatioImage"
 
-# 字体（与 Java 端 new Font(...) 对应）
-INFO_FONT = load_font("得意黑", 45)
-ID_FONT = load_font("得意黑", 30)
-TITLE_FONT = load_font("Microsoft YaHei UI", 32)
-SCORE_FONT = load_font("庞门正道标题体", 52)
-COMBO_FONT = load_font("庞门正道标题体", 15)
-LEVEL_FONT = load_font("庞门正道标题体", 23)
+
+# 字体（与 Java 端 new Font(...) 对应）；用函数延迟加载，避免素材未就绪时被缓存成默认字体
+def info_font():
+    return load_font("得意黑", 45)
+
+
+def id_font():
+    return load_font("得意黑", 30)
+
+
+def title_font():
+    return load_font("Microsoft YaHei UI", 32)
+
+
+def score_font():
+    return load_font("庞门正道标题体", 52)
+
+
+def combo_font():
+    return load_font("庞门正道标题体", 15)
+
+
+def level_font():
+    return load_font("庞门正道标题体", 23)
 
 
 @cache
@@ -85,13 +106,13 @@ def _badge_url(rank: int) -> str | None:
     return base + name if name else None
 
 
-def prepare_ratio_card(token, background_name: str):
+async def prepare_ratio_card(token, background_name: str):
     """准备战力图 / 分数图：返回 (drawer, info, lv_ratio, rank)。"""
     from ..info.user import UserInfo
     from ..api.ladder import Ladder
 
-    info = UserInfo.get(token)
-    ladder = Ladder.get(token)
+    info = await UserInfo.get(token)
+    ladder = await Ladder.get(token)
     current = next((item for item in ladder if item.is_current), None)
     rank = current.level_grade if current else -1
     logger.debug(f"[图片生成] 用户 {info.user_id} 段位={rank} 战力={info.lv_ratio} 背景={background_name}")
@@ -103,32 +124,32 @@ def prepare_ratio_card(token, background_name: str):
 
     drawer = ImageDrawer(bg.copy())
     drawer.set_anti_aliasing()
-    draw_header(drawer, info, rank)
+    await draw_header(drawer, info, rank)
     lv_ratio = info.lv_ratio
     draw_user_info_text(drawer, info, token, lv_ratio)
     return drawer, info, lv_ratio, rank
 
 
-def draw_header(drawer: ImageDrawer, info, rank: int) -> None:
+async def draw_header(drawer: ImageDrawer, info, rank: int) -> None:
     """绘制头像、头像框、称号与段位徽章。"""
-    drawer.draw_image(read_image(info.headimg_url), 34, 180, 174, 174)
-    drawer.draw_image(read_image(info.headimg_box_path_or_none), -24, 122, 290, 290)
+    drawer.draw_image(await read_image(info.headimg_url), 34, 180, 174, 174)
+    drawer.draw_image(await read_image(info.headimg_box_path_or_none), -24, 122, 290, 290)
     if info.title_url_clean:
-        drawer.draw_image(read_image(info.title_url_clean), 13, 373, 230, 79)
+        drawer.draw_image(await read_image(info.title_url_clean), 13, 373, 230, 79)
     badge = _badge_url(rank)
     if badge:
-        drawer.draw_image(read_image(badge), -60, 122, 183, 120)
+        drawer.draw_image(await read_image(badge), -60, 122, 183, 120)
 
 
 def draw_user_info_text(drawer: ImageDrawer, info, token, lv_ratio: int) -> None:
     """绘制左侧用户文本信息。"""
     user_info_text = f"{info.user_name}\n\n战队：{info.team_name_or_none}\n排名：{info.rank_nation}\n战力：{lv_ratio}"
-    drawer.color(BLACK).font(ID_FONT).draw_text(f"ID：{token.user_id}", 245, 200)
-    drawer.font(ID_FONT).draw_text(f"地区：{info.city_name}", 245, 230)
-    drawer.font(INFO_FONT).draw_text(user_info_text, 245, 160, TextEffect().set_max_width(230).set_space_height(0))
+    drawer.color(BLACK).font(id_font()).draw_text(f"ID：{token.user_id}", 245, 200)
+    drawer.font(id_font()).draw_text(f"地区：{info.city_name}", 245, 230)
+    drawer.font(info_font()).draw_text(user_info_text, 245, 160, TextEffect().set_max_width(230).set_space_height(0))
 
 
-def draw_music_grid(
+async def draw_music_grid(
     drawer: ImageDrawer,
     music_list: Sequence[RecordedMusicInfo],
     lv_ratio: int,
@@ -137,7 +158,7 @@ def draw_music_grid(
 ) -> None:
     """绘制歌曲卡片网格。"""
     # 绘制前预取缺失的封面（并发下载），避免在循环里逐张等待网络
-    ensure_covers(info.id for info in music_list)
+    await ensure_covers(info.id for info in music_list)
     dx, dy = 395, 180
     index = 0
     for row in range(max_rows):
@@ -160,16 +181,16 @@ def draw_music_grid(
             drawer.draw_image(cover, 16 + dx2, 621 + dy2, 130, 158, effect)
             drawer.draw_image(card, 15 + dx2, 620 + dy2)
             drawer.draw_image(grade, 285 + fix + dx2, 715 + dy2)
-            drawer.font(TITLE_FONT, BLACK).draw_text(info.name, 160 + dx2, 624 + dy2, TextEffect().set_max_width(220))
-            drawer.font(SCORE_FONT).draw_text(str(info.score), 160 + dx2, 662 + dy2)
-            drawer.font(COMBO_FONT).draw_text(
+            drawer.font(title_font(), BLACK).draw_text(info.name, 160 + dx2, 624 + dy2, TextEffect().set_max_width(220))
+            drawer.font(score_font()).draw_text(str(info.score), 160 + dx2, 662 + dy2)
+            drawer.font(combo_font()).draw_text(
                 f"{info.combo}\n{info.miss}\n{info.accuracy:.2f}%",
                 230 + dx2,
                 726 + dy2,
                 TextEffect().set_space_height(1),
             )
             drawer.draw_text(f"> {info.ratio_int} ({diff})", 163 + dx2, 708 + dy2)
-            drawer.font(LEVEL_FONT, WHITE).draw_text(str(info.level), 17 + dx2, 753 + dy2)
+            drawer.font(level_font(), WHITE).draw_text(str(info.level), 17 + dx2, 753 + dy2)
 
 
 def get_last_ratio(ratio_list: list, info) -> int:

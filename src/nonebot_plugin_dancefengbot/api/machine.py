@@ -5,22 +5,23 @@ from __future__ import annotations
 import json
 import urllib.parse
 
+from nonebot import logger
+
 from ..token import Token
-from ..utils import logger
 from ..config import api_keys
 from ..utils.http import http_get
 
 _BASE = "https://dancedemo.shenghuayule.com/Dance"
 
 
-def get_location_info(region: str) -> str:
+async def get_location_info(region: str) -> str:
     """地名转经纬度（高德地图）。"""
     url = (
         "https://restapi.amap.com/v3/geocode/geo?address="
         f"{urllib.parse.quote(region.strip())}&output=json&key={api_keys.gaode_api_key}"
     )
     logger.debug(f"[机台查找] 地名转经纬度：{region}")
-    resp = http_get(url, context="机台查找-地名转经纬度")
+    resp = await http_get(url, context="机台查找-地名转经纬度")
     if resp is None:
         logger.error(f"[机台查找] 高德地图请求失败：{region}")
         return ""
@@ -40,8 +41,8 @@ class Machine:
         self.online = False
 
     @staticmethod
-    def get_machine_list(lng: str, lat: str) -> list["Machine"]:
-        resp = http_get(
+    async def get_machine_list(lng: str, lat: str) -> list["Machine"]:
+        resp = await http_get(
             f"{_BASE}/OAuth/GetMachineListByLocation?lng={lng}&lat={lat}",
             context="机台查找-机台列表",
         )
@@ -66,11 +67,11 @@ class Machine:
         return result
 
     @staticmethod
-    def get_machine_list_by_region(region: str) -> list["Machine"]:
+    async def get_machine_list_by_region(region: str) -> list["Machine"]:
         if not region or not region.strip():
             logger.debug("[机台查找] 地区为空，跳过查询")
             return []
-        geojson = get_location_info(region)
+        geojson = await get_location_info(region)
         if not geojson:
             logger.warning(f"[机台查找] 未取得“{region}”的经纬度")
             return []
@@ -80,12 +81,12 @@ class Machine:
             logger.error(f"[机台查找] 经纬度解析失败：{exc}；高德返回（前 200 字符）：{geojson[:200]}")
             return []
         lng, lat = loc.split(",")
-        return Machine.get_machine_list(lng, lat)
+        return await Machine.get_machine_list(lng, lat)
 
     @staticmethod
-    def qr_login(token: Token, qr_url: str):
+    async def qr_login(token: Token, qr_url: str):
         url = f"{_BASE}/api/Machine/AppLogin?qrCode={urllib.parse.quote(qr_url, safe='')}"
-        resp = http_get(
+        resp = await http_get(
             url,
             headers={"Authorization": token.bearer_token},
             context="机台登录",

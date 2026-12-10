@@ -8,7 +8,7 @@
 * **延迟**：每个功能被触发时随机等待 3~4 秒再开始处理（多步会话的后续步骤
   不再重复等待），避免回复过快。
 
-配置位于 ``DcConfig/Curfew.json``，文件缺失时按默认值自动创建；修改后
+配置位于插件配置目录下的 ``Curfew.json``，文件缺失时按默认值自动创建；修改后
 **无需重启**，下次调用会按文件修改时间自动重新加载：
 
 .. code-block:: json
@@ -45,6 +45,7 @@ from datetime import time as dt_time
 from datetime import datetime
 from dataclasses import field, dataclass
 
+from nonebot import logger
 from nonebot.matcher import Matcher
 from nonebot.message import run_preprocessor
 from nonebot.adapters import Event
@@ -52,11 +53,10 @@ from nonebot.exception import IgnoredException
 from nonebot.adapters.onebot.v11 import MessageEvent
 
 from .deps import is_admin_user
-from .utils import logger
-from .config import CONFIG_PATH
+from .config import CONFIG_DIR
 
-# 配置文件位置：与其它 DcConfig 配置放在同一目录
-CONFIG_FILE = CONFIG_PATH / "Curfew.json"
+# 配置文件位置：与其它配置文件一起放在插件配置目录
+CONFIG_FILE = CONFIG_DIR / "Curfew.json"
 
 # 默认配置：23:00-07:00 不回复，其它时间每条指令延迟 3~4 秒
 DEFAULT_RANGES: tuple[tuple[str, str], ...] = (("23:00", "07:00"),)

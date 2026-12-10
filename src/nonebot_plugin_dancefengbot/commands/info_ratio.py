@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from nonebot import on_command, on_fullmatch
+from nonebot import logger, on_command, on_fullmatch
 from nonebot.params import CommandArg
 from nonebot.matcher import Matcher
 from nonebot.adapters.onebot.v11 import Message
 
 from .. import store
-from ..deps import Timer, to_thread, resolve_token, generated_image_segment
+from ..deps import Timer, resolve_token, generated_image_segment
 from ..image import (
     UserInfoImage,
     UserRatioImage,
@@ -17,7 +17,6 @@ from ..image import (
     UserRatioBest30Image,
 )
 from ..ratio import get_song_records
-from ..utils import logger
 from ..info.reply_item import ReplyItem
 from ..info.song_score import format_song_score
 
@@ -37,7 +36,7 @@ async def _user_info(event, matcher: Matcher) -> None:
     if token is None:
         return
     timer = Timer()
-    png = await to_thread(UserInfoImage.generate, token, token.user_id)
+    png = await UserInfoImage.generate(token, token.user_id)
     if png is None:
         logger.error(f"[个人信息] 生成失败，耗时 {timer}")
         await matcher.finish("个人信息获取失败，请稍后再试")
@@ -112,7 +111,7 @@ async def _others_info(event, matcher: Matcher, args: Message = CommandArg()) ->
 
     logger.info(f"[查看他人] QQ={qq} 查询目标 {target_label}")
     timer = Timer()
-    png = await to_thread(UserInfoImage.generate, token, target_id)
+    png = await UserInfoImage.generate(token, target_id)
     if png is None:
         logger.error(f"[查看他人] 目标 {target_id} 生成失败，耗时 {timer}")
         await matcher.finish("这个账号不存在或未公开信息！")
@@ -133,7 +132,7 @@ async def _user_ratio(event, matcher: Matcher) -> None:
         return
     await matcher.send("小枫正在计算中,等一下下💦...")
     timer = Timer()
-    png = await to_thread(UserRatioImage.generate, token)
+    png = await UserRatioImage.generate(token)
     if png is None:
         logger.error(f"[战力分析] 生成失败，耗时 {timer}")
         await matcher.finish("战力图生成失败，请稍后再试")
@@ -153,7 +152,7 @@ async def _user_ratio_b30(event, matcher: Matcher) -> None:
         return
     await matcher.send("小枫正在计算中,等一下下💦...")
     timer = Timer()
-    png = await to_thread(UserRatioBest30Image.generate, token)
+    png = await UserRatioBest30Image.generate(token)
     if png is None:
         logger.error(f"[战力分析] B30 生成失败，耗时 {timer}")
         await matcher.finish("战力图生成失败，请稍后再试")
@@ -173,7 +172,7 @@ async def _user_ratio_ap30(event, matcher: Matcher) -> None:
         return
     await matcher.send("小枫正在计算中,等一下下💦...")
     timer = Timer()
-    png = await to_thread(UserRatioAP30Image.generate, token)
+    png = await UserRatioAP30Image.generate(token)
     if png is None:
         logger.error(f"[战力分析] AP30 生成失败，耗时 {timer}")
         await matcher.finish("战力图生成失败，请稍后再试")
@@ -205,7 +204,7 @@ async def _level_scores(event, matcher: Matcher, args: Message = CommandArg()) -
     logger.info(f"[分数列表] QQ={qq} 请求等级 {level} 第 {pages} 页")
     await matcher.send("小枫正在计算中,等一下下💦...")
     timer = Timer()
-    png = await to_thread(LevelScoresImage.generate, token, level, pages)
+    png = await LevelScoresImage.generate(token, level, pages)
     if png is None:
         logger.error(f"[分数列表] 生成失败（level={level} page={pages}），耗时 {timer}")
         await matcher.finish("分数列表生成失败，请稍后再试")
@@ -225,7 +224,7 @@ async def _reply_item(event, matcher: Matcher) -> None:
         return
     logger.debug(f"[回复文本项] QQ={qq} 请求统计数据")
     timer = Timer()
-    item = await to_thread(ReplyItem.get, token)
+    item = await ReplyItem.get(token)
     logger.info(f"[回复文本项] 取回数据，耗时 {timer}：{item}")
     await matcher.finish(str(item))
 
@@ -259,7 +258,7 @@ async def _song_score(event, matcher: Matcher, args: Message = CommandArg()) -> 
     logger.info(f"[单曲成绩] QQ={qq} 查询歌曲 id={song_id}")
     await matcher.send("小枫正在查成绩，等一下下💦...")
     timer = Timer()
-    records = await to_thread(get_song_records, token.bearer_token, song_id)
+    records = await get_song_records(token.bearer_token, song_id)
     if records is None:
         logger.error(f"[单曲成绩] QQ={qq} 歌曲 id={song_id} 榜单获取失败，耗时 {timer}")
         await matcher.finish("成绩查询失败，请稍后再试")

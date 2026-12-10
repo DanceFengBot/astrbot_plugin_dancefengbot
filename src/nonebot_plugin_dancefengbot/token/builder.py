@@ -9,11 +9,13 @@ from __future__ import annotations
 
 import json
 import time
+import asyncio
 import urllib.parse
 from pathlib import Path
 
+from nonebot import logger
+
 from .token import Token
-from ..utils import logger
 from ..utils.http import http_get, http_post
 
 _BASE = "https://dancedemo.shenghuayule.com/Dance"
@@ -27,7 +29,7 @@ class TokenBuilder:
         self.id = ""
 
     # ------------------------------------------------------------ qrcode url
-    def get_qrcode_url(self, id: str | None = None) -> str:
+    async def get_qrcode_url(self, id: str | None = None) -> str:
         """获取登录二维码。
 
         不传 ``id`` 时由服务端新建会话；传入 ``id`` 时可复用已有会话。
@@ -39,7 +41,7 @@ class TokenBuilder:
         else:
             logger.debug("[二维码登录] 不传 client_id，请求服务端新建二维码会话")
 
-        resp = http_get(url, context="二维码登录-获取二维码")
+        resp = await http_get(url, context="二维码登录-获取二维码")
         if resp is None:
             logger.error("[二维码登录] 获取二维码失败：无响应")
             return ""
@@ -66,7 +68,7 @@ class TokenBuilder:
         return qr_url
 
     # -------------------------------------------------------------- get token
-    def get_token(self, id: str | None = None) -> Token | None:
+    async def get_token(self, id: str | None = None) -> Token | None:
         """轮询获取 Token，最多等待 5 分钟（每 4 秒请求一次）。"""
         if id is None:
             id = self.id
@@ -87,11 +89,11 @@ class TokenBuilder:
         logger.info("[二维码登录] 开始轮询扫码结果，最长等待 5 分钟")
         while time.time() - start < 300:
             if time.time() - wait < 4:
-                time.sleep(0.5)
+                await asyncio.sleep(0.5)
                 continue
             wait = time.time()
             attempts += 1
-            resp = http_post(f"{_BASE}/token", headers=headers, data=body, context="二维码登录-换取Token")
+            resp = await http_post(f"{_BASE}/token", headers=headers, data=body, context="二维码登录-换取Token")
             if resp is not None and resp.status_code == 200:
                 try:
                     data = resp.json()
@@ -123,7 +125,7 @@ class TokenBuilder:
         path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
 
     @staticmethod
-    def tokens_from_file(file_path: Path | str, refreshing: bool = False) -> dict[str, Token]:
+    def tokens_from_file(file_path: Path | str) -> dict[str, Token]:
         path = Path(file_path)
         try:
             raw = json.loads(path.read_text(encoding="utf-8"))
@@ -133,8 +135,5 @@ class TokenBuilder:
         for key, value in raw.items():
             if not isinstance(value, dict):
                 continue
-            token = Token.from_dict(value)
-            if refreshing:
-                token.refresh()
-            result[str(key)] = token
+            result[str(key)] = Token.from_dict(value)
         return result

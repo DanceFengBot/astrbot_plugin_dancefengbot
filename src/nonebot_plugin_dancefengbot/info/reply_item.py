@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from nonebot import logger
+
 from ..token import Token
-from ..utils import logger
 from ..utils.http import http_get
 
 _URL = "https://dancedemo.shenghuayule.com/Dance/api/ReplyTextItem/GetAllList"
@@ -20,9 +21,9 @@ class ReplyItem:
         self.added_coins = 0
 
     @staticmethod
-    def get(token: Token) -> "ReplyItem":
+    async def get(token: Token) -> "ReplyItem":
         item = ReplyItem()
-        resp = http_get(
+        resp = await http_get(
             f"{_URL}?machineId=0",
             headers={"Authorization": token.bearer_token},
             context="回复文本项统计",

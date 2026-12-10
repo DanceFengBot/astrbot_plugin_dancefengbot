@@ -6,7 +6,7 @@ NoneBot 启动完成后，枚举本插件注册的所有事件响应器（Matche
 
 from __future__ import annotations
 
-from nonebot import get_plugin_by_module_name
+from nonebot import logger, get_plugin_by_module_name
 from nonebot.rule import (
     RegexRule,
     CommandRule,
@@ -17,8 +17,6 @@ from nonebot.rule import (
     ShellCommandRule,
 )
 from nonebot.matcher import Matcher
-
-from .utils import logger
 
 
 def _call_of(checker) -> object | None:

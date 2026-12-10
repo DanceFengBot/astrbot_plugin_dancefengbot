@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-from nonebot import on_command
+from nonebot import logger, on_command
 from nonebot.matcher import Matcher
 
 from ..deps import to_thread, admin_rule
-from ..utils import logger
 from ..info.server_status import collect_status
 
 server_status = on_command(

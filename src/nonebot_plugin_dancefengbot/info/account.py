@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from nonebot import logger
+
 from ..token import Token
-from ..utils import logger
 from ..utils.http import http_get
 
 _URL = "https://dancedemo.shenghuayule.com/Dance/api/User/GetAccountInfo"
@@ -15,8 +16,8 @@ class AccountInfo:
         self.gold = 0
 
     @staticmethod
-    def get(token: Token) -> "AccountInfo":
-        resp = http_get(
+    async def get(token: Token) -> "AccountInfo":
+        resp = await http_get(
             f"{_URL}?userId={token.user_id}",
             headers={"Authorization": token.bearer_token},
             context="账户信息",

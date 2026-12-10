@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from nonebot import logger
+
 from ..token import Token
-from ..utils import logger
 from .status import InfoStatus
 from ..utils.http import http_get
 
@@ -52,8 +53,8 @@ class UserInfo:
         return u
 
     @staticmethod
-    def get(token: Token) -> "UserInfo":
-        resp = http_get(
+    async def get(token: Token) -> "UserInfo":
+        resp = await http_get(
             f"{_BASE}/api/User/GetInfo?userId={token.user_id}",
             headers={"Authorization": token.bearer_token},
             context="个人信息",
@@ -69,9 +70,9 @@ class UserInfo:
         return info
 
     @staticmethod
-    def get_by_id(token: Token, id: int) -> "UserInfo":
+    async def get_by_id(token: Token, id: int) -> "UserInfo":
         logger.debug(f"[个人信息] 查询目标账号：id={id}")
-        resp = http_get(
+        resp = await http_get(
             f"{_BASE}/api/User/GetInfo?userId={id}",
             headers={"Authorization": token.bearer_token},
             context="个人信息-按ID查询",
@@ -84,7 +85,7 @@ class UserInfo:
 
         if status == InfoStatus.PRIVATE:
             logger.info(f"[个人信息] id={id} 已设置保密，改用搜索接口取基础信息")
-            search = http_get(
+            search = await http_get(
                 f"{_BASE}/api/Common/Search?keyword={id}&type=0&page=1&pagesize=1",
                 headers={"Authorization": token.bearer_token},
                 context="个人信息-搜索接口",

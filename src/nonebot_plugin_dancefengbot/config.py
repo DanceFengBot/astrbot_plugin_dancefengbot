@@ -1,51 +1,79 @@
-"""DanceFengBot 全局配置与路径解析。
+"""插件配置与目录解析。
 
-对应 Java 端 ``com.DanceFengBot.config.AbstractConfig``：负责解析
-``DcConfig`` 目录位置以及 ``ApiKeys.yml`` 中的第三方平台密钥。
+配置遵循 NoneBot 插件规范：
 
-首次运行时会自动创建 ``DcConfig`` 目录、默认配置文件和 ``README.md``；
-已有文件不会被覆盖。图片/字体素材首次启动自动下载，见 ``README.md``。
+* 可通过 ``.env`` 设置的插件选项使用 :func:`nonebot.get_plugin_config` 读取；
+* 配置文件目录、数据目录与缓存目录使用
+  `nonebot-plugin-localstore <https://github.com/nonebot/plugin-localstore>`_
+  提供的 ``get_plugin_config_dir`` / ``get_plugin_data_dir`` /
+  ``get_plugin_cache_dir`` 获取（默认位于系统用户目录，而不是当前工作目录）。
+
+目录用途：
+
+* 配置目录：``ApiKeys.yml``、``Curfew.json``、``OfficialMusicIds.json``、
+  ``UserTokens.json``、``UserCommands.json``；
+* 数据目录：``Images/``、``Fonts/`` 等图片与字体素材；
+* 缓存目录：消息中发送的临时图片（由定时任务每天清理）。
+
+如需保持旧版 ``DcConfig`` 目录的位置，可在 ``.env`` 中设置
+``DCF_CONFIG_DIR``（以及可选的 ``DCF_DATA_DIR`` / ``DCF_CACHE_DIR``）。
 """
 
 from __future__ import annotations
 
 import os
-import re
 import json
-import shutil
 from pathlib import Path
 
 import yaml
+from nonebot import logger, require, get_plugin_config
+from pydantic import BaseModel
 
-from .utils import logger
+require("nonebot_plugin_localstore")
+
+from nonebot_plugin_localstore import (
+    get_plugin_data_dir,
+    get_plugin_cache_dir,
+    get_plugin_config_dir,
+)
 
 # 机器人管理员（大铃），对应 Java 端 ``PlainTextHandler.adminsSet``。
 # 除此之外，NoneBot 的 ``SUPERUSERS`` 配置同样会被视为管理员。
 ADMINS: set[int] = {2587037271}
 
-# 兼容旧写法：匹配行首 ``enabled=0`` / ``enabled: 1``
-_ENABLED_RE = re.compile(r"^enabled\s*[:=]\s*(.+?)\s*$", re.IGNORECASE | re.MULTILINE)
-
 # 真值写法
 _TRUE_VALUES = {"1", "true", "yes", "on"}
 
 
-def resolve_config_path() -> Path:
-    """解析 ``DcConfig`` 目录，默认位于项目运行目录（当前工作目录）下。
+class Config(BaseModel):
+    """插件配置项（在 ``.env`` 中使用 ``DCF_`` 前缀设置）。"""
 
-    可通过环境变量 ``DCF_CONFIG_PATH`` 显式指定其它位置。
-    """
-    env = os.environ.get("DCF_CONFIG_PATH")
-    if env:
-        return Path(env).resolve()
-    return Path("./DcConfig").resolve()
+    dcf_config_dir: Path | None = None
+    dcf_data_dir: Path | None = None
+    dcf_cache_dir: Path | None = None
 
 
-# 全局配置目录
-CONFIG_PATH: Path = resolve_config_path()
+_plugin_config = get_plugin_config(Config)
 
-# 首次运行需要创建的目录（图片/字体素材缺失时会自动下载）
-_REQUIRED_DIRS: tuple[str, ...] = (
+
+def _legacy_config_dir() -> Path | None:
+    """兼容旧版 ``DCF_CONFIG_PATH`` 环境变量。"""
+    value = os.environ.get("DCF_CONFIG_PATH")
+    if not value:
+        return None
+    logger.warning("[配置] DCF_CONFIG_PATH 已弃用，请改用 DCF_CONFIG_DIR 或 localstore 的目录配置")
+    return Path(value).expanduser()
+
+
+# 配置 / 数据 / 缓存目录
+CONFIG_DIR: Path = (
+    _plugin_config.dcf_config_dir or _legacy_config_dir() or get_plugin_config_dir()
+).expanduser().resolve()
+DATA_DIR: Path = (_plugin_config.dcf_data_dir or get_plugin_data_dir()).expanduser().resolve()
+CACHE_DIR: Path = (_plugin_config.dcf_cache_dir or get_plugin_cache_dir()).expanduser().resolve()
+
+# 数据目录下的素材子目录（首次运行自动创建）
+_DATA_SUBDIRS: tuple[str, ...] = (
     "Images",
     "Images/UserRatioImage",
     "Images/UserInfoImage",
@@ -55,7 +83,6 @@ _REQUIRED_DIRS: tuple[str, ...] = (
     "Images/LastPlayImage",
     "Images/Material",
     "Fonts",
-    "cache",
 )
 
 # 默认配置：仅在文件不存在时写入，已有文件绝不覆盖
@@ -92,106 +119,62 @@ _DEFAULT_FILES: dict[str, str] = {
     "UserTokens.json": "{}\n",
 }
 
-_README_FALLBACK = """# DcConfig
+_README_FALLBACK = """# DanceFengBot 配置目录
 
-本目录由 DanceFengBot 首次运行时自动生成。
-完整的配置说明见插件目录下的 `README.md`。
+本目录由 DanceFengBot 首次运行时自动生成，配置文件说明见插件 README。
 """
 
 
 def ensure_config() -> None:
-    """首次运行时创建 ``DcConfig`` 目录、默认文件和说明文档。
+    """首次运行时创建配置 / 数据 / 缓存目录与默认配置文件。
 
     - 只补缺失的文件/目录，不覆盖用户已有配置；
-    - 图片/字体素材首次启动会自动下载（见 ``README.md``）。
+    - 不进行任何网络请求，素材下载在启动钩子中异步执行（见 ``assets.py``）。
     """
     try:
-        CONFIG_PATH.mkdir(parents=True, exist_ok=True)
-        if not CONFIG_PATH.is_dir():
-            raise NotADirectoryError(f"不是目录：{CONFIG_PATH}")
+        CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
+        CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        if not CONFIG_DIR.is_dir():
+            raise NotADirectoryError(f"不是目录：{CONFIG_DIR}")
 
         created: list[str] = []
-        for rel in _REQUIRED_DIRS:
-            (CONFIG_PATH / rel).mkdir(parents=True, exist_ok=True)
+        for rel in _DATA_SUBDIRS:
+            (DATA_DIR / rel).mkdir(parents=True, exist_ok=True)
 
         for name, content in _DEFAULT_FILES.items():
-            path = CONFIG_PATH / name
+            path = CONFIG_DIR / name
             if path.exists():
                 continue
             path.write_text(content, encoding="utf-8")
             created.append(name)
 
-        readme = CONFIG_PATH / "README.md"
+        readme = CONFIG_DIR / "README.md"
         if not readme.exists():
-            source = Path(__file__).with_name("README.md")
-            if source.is_file():
-                shutil.copyfile(source, readme)
-            else:
-                readme.write_text(_README_FALLBACK, encoding="utf-8")
+            readme.write_text(_README_FALLBACK, encoding="utf-8")
             created.append("README.md")
 
         if created:
-            logger.info(f"[配置] 首次运行已生成 DcConfig：{CONFIG_PATH} （{', '.join(created)}）")
-
-        # 素材体积较大，缺失时下载；失败只记录错误，不阻止启动
-        try:
-            from .assets import ensure_assets
-
-            ensure_assets(CONFIG_PATH)
-        except Exception as exc:
-            logger.error(f"[素材] 自动下载初始化异常，已跳过：{exc}")
+            logger.info(f"[配置] 首次运行已生成配置：{CONFIG_DIR} （{', '.join(created)}）")
     except OSError as exc:
         raise RuntimeError(
-            f"DcConfig 初始化失败：{CONFIG_PATH}\n原因：{exc}\n"
+            f"配置目录初始化失败：{CONFIG_DIR}\n原因：{exc}\n"
             "请检查目录是否存在、是否有写入权限，"
-            "或通过环境变量 DCF_CONFIG_PATH 指定其它可写目录。"
+            "或通过 DCF_CONFIG_DIR / DCF_DATA_DIR 指定其它可写目录。"
         ) from exc
 
 
 def validate_config() -> None:
-    """兼容旧入口：启动时确保 ``DcConfig`` 已初始化。"""
+    """兼容旧入口：启动时确保目录与默认配置文件已初始化。"""
     ensure_config()
 
 
-def _read_enabled(path: Path) -> bool:
-    """读取名单配置的 ``enabled`` 开关（文件缺失或未声明时视为未启用）。
-
-    标准格式为 JSON 的 ``{"enabled": 0/1, "users": [...], "groups": [...]}``；
-    同时兼容历史写法（``"ids"`` 单数组、旧文本格式 ``enabled=0/1`` + 数组），
-    避免升级后误判。
-    """
-    try:
-        text = path.read_text(encoding="utf-8-sig")
-    except OSError:
-        return False
-
-    try:
-        data = json.loads(text)
-    except json.JSONDecodeError:
-        data = None
-    if isinstance(data, dict):
-        value = data.get("enabled", 0)
-        if isinstance(value, bool):
-            return value
-        if isinstance(value, int):
-            return value != 0
-        return str(value).strip().lower() in _TRUE_VALUES
-    if isinstance(data, list):
-        # 只有数组、没有开关：按未启用处理
-        return False
-
-    match = _ENABLED_RE.search(text)
-    if match is None:
-        return False
-    return match.group(1).strip().strip('",').lower() in _TRUE_VALUES
-
-
-# 模块导入即初始化：首次运行自动创建 DcConfig（已有文件不覆盖）
+# 模块导入即初始化：首次运行自动创建目录与默认配置（已有文件不覆盖）
 validate_config()
 
 
 class _ApiKeys:
-    """腾讯 OCR 与高德地图 SDK 密钥，懒加载自 ``ApiKeys.yml``。"""
+    """腾讯 OCR 与高德地图 SDK 密钥，懒加载自配置目录下的 ``ApiKeys.yml``。"""
 
     def __init__(self) -> None:
         self.gaode_api_key = ""
@@ -200,7 +183,7 @@ class _ApiKeys:
         self._load()
 
     def _load(self) -> None:
-        yml = CONFIG_PATH / "ApiKeys.yml"
+        yml = CONFIG_DIR / "ApiKeys.yml"
         data: dict = {}
         try:
             data = yaml.safe_load(yml.read_text(encoding="utf-8")) or {}

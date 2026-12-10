@@ -1,7 +1,7 @@
 """字体加载工具。
 
 原 Java 项目使用 AWT 字体（得意黑 / Microsoft YaHei UI / 庞门正道标题体），
-字体文件存放于 ``DcConfig/Fonts``，这里映射到 Pillow 的 ``ImageFont``。
+字体文件存放于插件数据目录下的 ``Fonts/``，这里映射到 Pillow 的 ``ImageFont``。
 """
 
 from __future__ import annotations
@@ -11,9 +11,9 @@ from functools import lru_cache
 
 from PIL import ImageFont
 
-from ..config import CONFIG_PATH
+from ..config import DATA_DIR
 
-FONTS_DIR: Path = CONFIG_PATH / "Fonts"
+FONTS_DIR: Path = DATA_DIR / "Fonts"
 
 # 字体名 -> 字体文件（与 Java 端 ``new Font(name, ...)`` 对应）
 _FONT_FILES: dict[str, str] = {

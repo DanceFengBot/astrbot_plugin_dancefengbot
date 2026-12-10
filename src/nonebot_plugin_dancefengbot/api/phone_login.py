@@ -5,8 +5,9 @@ from __future__ import annotations
 import time
 import base64
 
+from nonebot import logger
+
 from ..token import Token
-from ..utils import logger
 from ..utils.http import http_get, http_post
 
 _BASE = "https://dancedemo.shenghuayule.com/Dance"
@@ -16,10 +17,10 @@ class PhoneLoginBuilder:
     def __init__(self, phone_number: str) -> None:
         self.phone_number = phone_number
 
-    def get_graph_code(self) -> bytes | None:
+    async def get_graph_code(self) -> bytes | None:
         """获取图形验证码图片，返回 PNG 字节。"""
         logger.debug(f"[手机号登录] 获取图形验证码：phone={self.phone_number}")
-        resp = http_get(
+        resp = await http_get(
             f"{_BASE}/api/Common/GetGraphCode?phone={self.phone_number}",
             context="手机号登录-图形验证码",
         )
@@ -38,10 +39,10 @@ class PhoneLoginBuilder:
             logger.error(f"[手机号登录] 图形验证码解码失败：{exc}；内容（前 200 字符）：{resp.text[:200]}")
             return None
 
-    def get_sms_code(self, graph_code: str) -> bool:
+    async def get_sms_code(self, graph_code: str) -> bool:
         """通过图形验证码发送短信验证码。"""
         logger.debug(f"[手机号登录] 请求短信验证码：phone={self.phone_number}")
-        resp = http_get(
+        resp = await http_get(
             f"{_BASE}/api/Common/GetSMSCode?phone={self.phone_number}&graphCode={graph_code}",
             context="手机号登录-短信验证码",
         )
@@ -54,10 +55,10 @@ class PhoneLoginBuilder:
         logger.info(f"[手机号登录] 短信验证码已发送：phone={self.phone_number}")
         return True
 
-    def login(self, sms_code: str) -> Token | None:
+    async def login(self, sms_code: str) -> Token | None:
         """手机号登录，返回 Token。"""
         logger.debug(f"[手机号登录] 使用短信验证码登录：phone={self.phone_number}")
-        resp = http_post(
+        resp = await http_post(
             f"{_BASE}/token",
             headers={"content-type": "application/x-www-form-urlencoded"},
             data={
