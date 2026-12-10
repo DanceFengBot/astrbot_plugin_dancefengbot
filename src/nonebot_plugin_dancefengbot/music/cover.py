@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import io
 import json
-import shutil
+import os
 import threading
 from pathlib import Path
 from collections.abc import Iterable
@@ -61,6 +61,46 @@ _COVER_INDEX_URLS = {
 # 索引中封面地址的字段名：官谱用 CoverURL，非官谱用 PicPath
 _OFFICIAL_URL_KEY = "CoverURL"
 _CUSTOM_URL_KEY = "PicPath"
+
+# GitHub Contents API 兜底：raw.githubusercontent.com 在部分网络不可达，
+# 但 api.github.com 通常可用（返回 base64 的 content）。两个索引都 < 1MB。
+# 这条路子来自 web 端已验证的实现（DanceFengBot/web issue #1）。
+_GITHUB_API_BASE = (
+    "https://api.github.com/repos/DanceFengBot/dfb-miscellaneous/contents/"
+)
+_GITHUB_API_PATHS = {
+    True: "DanceCubeCover/Official/CoverData.json",
+    False: "DanceCubeCover/Custom/CoverData.json",
+}
+
+
+def _fetch_index_via_github_api(official: bool):
+    """用 GitHub Contents API 取索引（base64 正文），失败返回 None。"""
+    import base64
+
+    url = _GITHUB_API_BASE + _GITHUB_API_PATHS[official] + "?ref=main"
+    resp = http_get(
+        url,
+        headers={
+            "Accept": "application/vnd.github+json",
+            "User-Agent": "DanceFengBot-AstrBot",
+        },
+        context="封面索引(GitHub API/%s)" % ("官谱" if official else "非官谱"),
+    )
+    if resp is None or resp.status_code != 200:
+        return None
+    try:
+        data = resp.json()
+        content = data.get("content") or ""
+        if not content:
+            return None
+        cleaned = content.replace("\n", "").replace("\r", "")
+        raw = base64.b64decode(cleaned)
+        return json.loads(raw.decode("utf-8-sig"))
+    except Exception as exc:
+        logger.warning(f"[封面索引] GitHub API 解码失败：{exc}")
+        return None
+
 
 _cover_index_lock = threading.Lock()
 _cover_index_cache: dict[bool, dict[int, str]] = {}
@@ -130,26 +170,56 @@ def _read_remote_cache(official: bool, url_key: str) -> dict[int, str]:
 
 
 def _write_remote_cache(official: bool, payload: list[dict]) -> None:
+    """原子写入索引缓存：先写临时文件再替换，避免并发读到半截 JSON。"""
     path = _remote_cache_file(official)
+    tmp = path.with_suffix(path.suffix + f".{threading.get_ident()}.tmp")
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+        tmp.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, path)
     except OSError as exc:
         logger.warning(f"[封面索引] 缓存索引写入失败：{path} | {exc}")
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:
+            pass
 
 
 def _load_cover_index(official: bool, *, force: bool = False) -> dict[int, str]:
-    """从 GitHub/镜像加载索引并缓存；网络失败时用持久化缓存兜底。"""
+    """从 GitHub/镜像加载索引并缓存；网络失败时用持久化缓存兜底。
+
+    注：网络请求放在锁外，避免首次加载把出图线程与预取线程一起卡住；
+    持锁阶段只做缓存读写，重复加载的代价远小于阻塞风险。
+    """
     with _cover_index_lock:
         if not force and official in _cover_index_cache:
             return _cover_index_cache[official]
 
+    index = _fetch_index_remote(official)
+
+    if not index:
+        with _cover_index_lock:
+            index = _read_remote_cache(official, _OFFICIAL_URL_KEY if official else _CUSTOM_URL_KEY)
+        if index:
+            logger.warning(f"[封面索引] 网络不可用，使用本地缓存 {len(index)} 条")
+
+    if official:
+        local = read_local_cover_index()
+        for music_id, cover_url in local.items():
+            index.setdefault(music_id, cover_url)
+
+    with _cover_index_lock:
+        if not force and official in _cover_index_cache and _cover_index_cache[official]:
+            return _cover_index_cache[official]
+        _cover_index_cache[official] = index
+    return index
+
+
+def _fetch_index_remote(official: bool) -> dict[int, str]:
+    """依次尝试 raw、镜像与 GitHub API；返回空表表示全部失败。"""
     url_key = _OFFICIAL_URL_KEY if official else _CUSTOM_URL_KEY
     kind = "官谱" if official else "非官谱"
-    index: dict[int, str] = {}
-    last_url = ""
     for url in _COVER_INDEX_URLS[official]:
-        last_url = url
         resp = http_get(url, context=f"封面索引({kind})")
         if resp is None or resp.status_code != 200:
             continue
@@ -162,24 +232,18 @@ def _load_cover_index(official: bool, *, force: bool = False) -> dict[int, str]:
         if index:
             _write_remote_cache(official, payload)
             logger.info(f"[封面索引] {kind} 已加载并缓存 {len(index)} 条")
-            break
+            return index
 
-    if not index:
-        index = _read_remote_cache(official, url_key)
+    payload = _fetch_index_via_github_api(official)
+    if payload:
+        index = _index_from_json(payload, url_key)
         if index:
-            logger.warning(f"[封面索引] {kind} 网络不可用，使用本地缓存 {len(index)} 条")
+            _write_remote_cache(official, payload)
+            logger.info(f"[封面索引] {kind} 经 GitHub API 兜底加载 {len(index)} 条")
+            return index
 
-    if official:
-        local = read_local_cover_index()
-        for music_id, cover_url in local.items():
-            index.setdefault(music_id, cover_url)
-
-    if not index:
-        logger.error(f"[封面索引] {kind} 加载失败且本地缓存为空：{last_url}")
-
-    with _cover_index_lock:
-        _cover_index_cache[official] = index
-    return index
+    logger.error(f"[封面索引] {kind} 所有来源均失败：{_COVER_INDEX_URLS[official][0]}")
+    return {}
 
 
 def _resolve_cover_url(id: int) -> str:

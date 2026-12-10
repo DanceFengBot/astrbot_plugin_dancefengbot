@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import json
+import os
 import time
 import urllib.parse
 from pathlib import Path
@@ -117,10 +118,21 @@ class TokenBuilder:
     # ------------------------------------------------------------- file io
     @staticmethod
     def tokens_to_file(token_map: dict[str, Token], file_path: Path | str) -> None:
+        """原子写入 Token 文件。
+
+        先写临时文件再 ``os.replace``：并发保存或进程崩溃时，读者不会看到
+        「已清空、未写完」的半截 JSON（那会让下次启动丢掉全部登录态）。
+        """
         path = Path(file_path)
         path.parent.mkdir(parents=True, exist_ok=True)
         data = {k: v.to_dict() for k, v in token_map.items()}
-        path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        tmp = path.with_suffix(path.suffix + ".tmp")
+        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        try:
+            os.chmod(tmp, 0o600)
+        except OSError:
+            pass
+        os.replace(tmp, path)
 
     @staticmethod
     def tokens_from_file(file_path: Path | str, refreshing: bool = False) -> dict[str, Token]:

@@ -8,20 +8,22 @@ import sys
 import time
 import random
 import re
+import threading
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent / "src"))
 
-from astrbot.api import AstrBotConfig, star
+from astrbot.api import AstrBotConfig, logger, star
 from astrbot.api.event import AstrMessageEvent, MessageChain, filter
 from astrbot.api.util import get_astrbot_plugin_data_path, session_waiter
 
 # Set the plugin-private config path before importing the business/image modules;
-# those modules resolve and cache asset paths during import.
-os.environ.setdefault(
-    "DCF_CONFIG_PATH",
-    str(Path(get_astrbot_plugin_data_path()) / "astrbot_plugin_dancefengbot" / "DcConfig"),
+# those modules resolve and cache asset paths during import. This must win over any
+# inherited value: the plugin always owns its own data directory.
+_PLUGIN_CONFIG_PATH = (
+    Path(get_astrbot_plugin_data_path()) / "astrbot_plugin_dancefengbot" / "DcConfig"
 )
+os.environ["DCF_CONFIG_PATH"] = str(_PLUGIN_CONFIG_PATH)
 
 from nonebot_plugin_dancefengbot import deps, store
 from nonebot_plugin_dancefengbot.api.machine import Machine
@@ -56,6 +58,7 @@ from nonebot_plugin_dancefengbot.music import (
 from nonebot_plugin_dancefengbot.ratio import get_song_records
 from nonebot_plugin_dancefengbot.curfew import active_window, current_settings
 from nonebot_plugin_dancefengbot.api.player_music import gain_music_by_code
+from nonebot_plugin_dancefengbot.api.phone_login import PhoneLoginBuilder
 from nonebot_plugin_dancefengbot.token import Token, TokenBuilder
 
 
@@ -78,7 +81,7 @@ class DanceFengBot(star.Star):
         self.config = config or {}
         self.admins = {str(x) for x in self._cfg("admins", [])}
         self.platform_instance = str(self._cfg("platform_instance", "") or "").strip()
-        config_path = Path(get_astrbot_plugin_data_path()) / "astrbot_plugin_dancefengbot" / "DcConfig"
+        config_path = _PLUGIN_CONFIG_PATH
         os.environ["DCF_CONFIG_PATH"] = str(config_path)
         import nonebot_plugin_dancefengbot.config as plugin_config
 
@@ -97,6 +100,37 @@ class DanceFengBot(star.Star):
         store.user_tokens_map = store.load_tokens(False)
         self._login_busy: set[str] = set()
         self._login_cancelled: set[str] = set()
+        self._prefetch_stop = threading.Event()
+        # AstrBot 入口没有 nonebot 那套调度器，这里自己补一个封面预下载：
+        # 否则封面永远「用到才下载」，首次出图要现拉 30 张，容易被限流。
+        self._start_cover_prefetch()
+
+    def _start_cover_prefetch(self) -> None:
+        """后台线程：启动时补一次缺失封面，之后每 24h 补一次。"""
+
+        def worker():
+            # 等插件加载完、网络就绪；期间可被 terminate() 唤醒退出
+            if self._prefetch_stop.wait(20):
+                return
+            while not self._prefetch_stop.is_set():
+                try:
+                    from nonebot_plugin_dancefengbot.music.cover_update import (
+                        update_official_covers,
+                    )
+
+                    result = update_official_covers()
+                    logger.info(
+                        f"[封面预取] 清单 {result.total}，下载 {result.downloaded}，"
+                        f"跳过 {result.skipped}，失败 {result.failed}"
+                    )
+                except Exception as exc:  # 后台任务不能崩
+                    logger.warning(f"[封面预取] 失败（不影响出图）：{exc}")
+                if self._prefetch_stop.wait(24 * 3600):
+                    return
+
+        t = threading.Thread(target=worker, name="dcfb-cover-prefetch", daemon=True)
+        t.start()
+        logger.info("[封面预取] 后台线程已启动")
 
     def _cfg(self, key: str, default=None):
         try:
@@ -128,10 +162,15 @@ class DanceFengBot(star.Star):
     async def _token(self, event: AstrMessageEvent):
         token = store.user_tokens_map.get(str(event.get_sender_id()))
         if token is None:
-            await event.send(_mc('尚未登录。请私聊发送“登录”完成绑定。'))
+            await event.send(_mc("尚未登录。发送“登录”完成绑定。"))
             return None
-        if not await asyncio.to_thread(token.check_available):
-            await event.send(_mc("登录身份已过期，请重新登录。"))
+        try:
+            if not await asyncio.to_thread(token.check_available):
+                await event.send(_mc("登录身份已过期，请重新登录。"))
+                return None
+        except Exception as exc:  # 网络抖动不应把整条命令打断成静默失败
+            logger.warning(f"[Token解析] 可用性检测异常，按未知处理：{exc}")
+            await event.send(_mc("登录状态检测失败，请稍后再试。"))
             return None
         return token
 
@@ -188,8 +227,7 @@ class DanceFengBot(star.Star):
         command, args = self._parse(event.message_str)
         if not command:
             return
-        if command == "qr登录":
-            command = "登录"
+        command = "登录" if command == "qr登录" else command
         official_platform = event.get_platform_name() == "qq_official"
         if not official_platform:
             settings = current_settings()
@@ -200,15 +238,28 @@ class DanceFengBot(star.Star):
                 delay = settings.delay_min if settings.delay_min == settings.delay_max else random.uniform(settings.delay_min, settings.delay_max)
                 await asyncio.sleep(max(0, delay))
         aliases = {
-            "菜单": "help", "帮助": "help", "个人信息": "info", "看看我的": "info", "我的信息": "info", "我的舞立方": "info", "mydc": "info", "mywlf": "info",
-            "舞立方登录": "登录", "退出登录": "#logout", "手机号登录": "手机号登录", "验证码登录": "手机号登录",
-            "战力分析": "ratio", "我的战力": "ratio", "查看战力": "ratio", "myrt": "ratio", "战力分析b30": "b30", "myrtb30": "b30", "战力分析ap30": "ap30", "myrtap30": "ap30",
-            "看看你的": "看看你的", "查找": "机台", "查找舞立方": "机台", "创作者信息": "创作者信息", "我的创作者信息": "创作者信息", "谱师信息": "创作者信息", "maker": "创作者信息", "makerinfo": "创作者信息",
-            "我的作品": "我的自制谱", "自制谱列表": "我的自制谱", "mypublish": "我的自制谱", "批量生成兑换码": "生成兑换码", "gencode": "生成兑换码", "兑换码全家桶": "全家桶", "familycode": "全家桶",
-            "单曲成绩": "歌曲成绩", "music": "歌曲成绩", "#updatecover": "更新封面", "#clearlogin": "#clearlogin", "#settoken0": "#settoken0",
-            "#token0": "#token0", "#refresh": "#refresh", "#token": "#token", "#logout": "#logout", "#save": "#save", "#load": "#load",
-            "取消登录": "取消登录", "#clearlogin": "#clearlogin", "#update": "#update",
+            "菜单": "help", "帮助": "help",
+            "个人信息": "info", "看看我的": "info", "我的信息": "info", "我的舞立方": "info", "mydc": "info", "mywlf": "info",
+            "战力分析": "ratio", "我的战力": "ratio", "查看战力": "ratio", "myrt": "ratio",
+            "战力分析b30": "b30", "myrtb30": "b30", "战力分析ap30": "ap30", "myrtap30": "ap30",
+            "看看你的": "看看你的", "康康你的": "看看你的",
+            "查找": "机台", "查找舞立方": "机台",
+            "创作者信息": "创作者信息", "我的创作者信息": "创作者信息", "谱师信息": "创作者信息", "maker": "创作者信息", "makerinfo": "创作者信息",
+            "我的自制谱": "我的自制谱", "我的作品": "我的自制谱", "自制谱列表": "我的自制谱", "mypublish": "我的自制谱",
+            "生成兑换码": "生成兑换码", "批量生成兑换码": "生成兑换码", "gencode": "生成兑换码",
+            "兑换码全家桶": "全家桶", "自制谱全家桶": "全家桶", "familycode": "全家桶",
+            "分数列表": "分数列表", "歌曲成绩": "歌曲成绩", "单曲成绩": "歌曲成绩", "music": "歌曲成绩",
+            "myri": "myri", "回复文本项": "myri",
+            "服务器状态": "status", "#status": "status",
+            "更新封面": "更新封面", "#updatecover": "更新封面",
             "舞立方登录": "登录", "qr登录": "登录",
+            "退出登录": "#logout", "#logout": "#logout",
+            "手机号登录": "手机号登录", "验证码登录": "手机号登录",
+            "取消登录": "取消登录",
+            "#token": "#token", "#token0": "#token0", "#refresh": "#refresh",
+            "#save": "#save", "#load": "#load", "#setToken0": "#settoken0", "#settoken0": "#settoken0",
+            "#clearLogin": "#clearlogin", "#clearlogin": "#clearlogin",
+            "#update": "#update",
         }
         command = aliases.get(command, command)
         if command == "help":
@@ -253,9 +304,9 @@ class DanceFengBot(star.Star):
                 return
             if not self._is_admin(event):
                 return
-            parts = args.splitlines()
+            parts = [p for p in re.split(r"[\s,，]+", args.strip()) if p]
             if len(parts) < 2:
-                await event.send(_mc("格式：#setToken0 后换行发送 Access Token 和 Refresh Token"))
+                await event.send(_mc("格式：#setToken0 AccessToken RefreshToken（两个值空格或换行分隔）"))
                 return
             token = Token(0, parts[0].strip(), parts[1].strip(), int(time.time() * 1000))
             if await asyncio.to_thread(token.check_available):
@@ -283,7 +334,12 @@ class DanceFengBot(star.Star):
             return
         if command == "#token0":
             token = store.user_tokens_map.get("0")
-            await event.send(_mc(str(token) if token and event.is_private_chat() else "默认 Token 不存在或请私聊查询"))
+            if not event.is_private_chat():
+                await event.send(_mc("默认 Token 只在私聊查询"))
+            elif token is None:
+                await event.send(_mc("默认 Token 不存在"))
+            else:
+                await event.send(_mc(str(token)))
             return
         if command == "#clearlogin":
             if not event.is_private_chat():
@@ -293,11 +349,14 @@ class DanceFengBot(star.Star):
             await event.send(_mc("已清空登录状态"))
             return
         if command == "#token":
-            if event.is_private_chat():
-                token = store.user_tokens_map.get(str(event.get_sender_id()))
-                await event.send(_mc(str(token) if token else "当前账号未登录"))
+            token = store.user_tokens_map.get(str(event.get_sender_id()))
+            # Token 只在私聊回显：群聊里任何人都能看到，等于公开登录凭证。
+            if not event.is_private_chat():
+                await event.send(_mc("Token 含登录凭证，只能私聊查询"))
+            elif token is None:
+                await event.send(_mc("当前账号未登录"))
             else:
-                await event.send(_mc("请私聊查询 Token"))
+                await event.send(_mc(str(token)))
             return
         if command == "#refresh":
             token = await self._token(event)
@@ -306,7 +365,9 @@ class DanceFengBot(star.Star):
                 store.save_tokens()
                 await event.send(_mc("Token 已刷新" if result else "刷新失败，请重新登录"))
             return
-        if command in {"info", "ratio", "b30", "ap30", "分数列表", "歌曲成绩", "看看你的", "myri", "兑换"} or (len(command) == 15 and command.isalnum()):
+        if command in {"info", "ratio", "b30", "ap30", "分数列表", "歌曲成绩", "看看你的", "myri"} or (
+            len(command) == 15 and command.isalnum()
+        ):
             token = await self._token(event)
             if token is None:
                 return
@@ -342,7 +403,8 @@ class DanceFengBot(star.Star):
             elif command == "myri":
                 await event.send(_mc(str(await asyncio.to_thread(ReplyItem.get, token))))
             else:
-                result = await asyncio.to_thread(gain_music_by_code, token, command)
+                code = command.upper()
+                result = await asyncio.to_thread(gain_music_by_code, token, code)
                 await event.send(_mc("兑换成功！" if result is not None and result.status_code == 200 else "兑换码无效或请求失败"))
 
     async def _login(self, event: AstrMessageEvent) -> None:
@@ -358,18 +420,17 @@ class DanceFengBot(star.Star):
             if not qr_url:
                 await event.send(_mc("二维码获取失败，请稍后再试"))
                 return
-            prompt = "请扫码登录；最长等待 5 分钟，在本会话发送“取消登录”可退出。"
+            prompt = "请扫码登录；最长等待 5 分钟，发送“取消”可退出。"
             await event.send(MessageChain().url_image(qr_url).message("\n" + prompt))
 
             @session_waiter(timeout=300, record_history_chains=False)
             async def wait_qr(controller, response: AstrMessageEvent):
                 text = (response.message_str or "").strip()
+                # 只响应取消；其它消息不 stop（stop 会结束整个 waiter，等于静默放弃登录）。
                 if text in {"取消", "取消登录"}:
                     self._login_cancelled.add(sid)
                     controller.stop()
                     await response.send(_mc("登录已取消"))
-                else:
-                    controller.keep(300, reset_timeout=True)
 
             waiter_task = asyncio.create_task(wait_qr(event))
             cancel_task = asyncio.create_task(self._wait_login_cancel(sid))
@@ -401,8 +462,9 @@ class DanceFengBot(star.Star):
             self._login_cancelled.discard(sid)
 
     async def _wait_login_cancel(self, session_id: str) -> None:
+        """轮询取消标记；0.2s 一次，避免空转占 CPU。"""
         while session_id not in self._login_cancelled:
-            await asyncio.sleep(0.1)
+            await asyncio.sleep(0.2)
 
     async def _phone_login(self, event: AstrMessageEvent, phone: str) -> None:
         phone = phone.strip()
@@ -427,8 +489,9 @@ class DanceFengBot(star.Star):
 
             @session_waiter(timeout=180)
             async def wait_graph(controller, response: AstrMessageEvent):
+                text = (response.message_str or "").strip()
                 if not graph_future.done():
-                    graph_future.set_result((response.message_str or "").strip())
+                    graph_future.set_result(text)
                 controller.stop()
 
             waiter_task = asyncio.create_task(wait_graph(event))
@@ -441,6 +504,9 @@ class DanceFengBot(star.Star):
             if graph_code in {None, "取消"}:
                 await event.send(_mc("手机号登录已取消或超时"))
                 return
+            if not re.fullmatch(r"[0-9A-Za-z]{3,10}", graph_code):
+                await event.send(_mc("图形验证码格式不对，请重新发送“手机号登录”"))
+                return
             if not await asyncio.to_thread(builder.get_sms_code, graph_code):
                 await event.send(_mc("图形验证码错误或短信发送失败，请重新发起手机号登录"))
                 return
@@ -450,8 +516,9 @@ class DanceFengBot(star.Star):
 
             @session_waiter(timeout=180)
             async def wait_sms(controller, response: AstrMessageEvent):
+                text = (response.message_str or "").strip()
                 if not sms_future.done():
-                    sms_future.set_result((response.message_str or "").strip())
+                    sms_future.set_result(text)
                 controller.stop()
 
             sms_task = asyncio.create_task(wait_sms(event))
@@ -463,6 +530,9 @@ class DanceFengBot(star.Star):
                 sms_task.cancel()
             if sms_code in {None, "取消"}:
                 await event.send(_mc("手机号登录已取消或超时"))
+                return
+            if not re.fullmatch(r"\d{4,8}", sms_code):
+                await event.send(_mc("短信验证码格式不对，请重新发送“手机号登录”"))
                 return
             token = await asyncio.to_thread(builder.login, sms_code)
             if token is None:
@@ -488,6 +558,7 @@ class DanceFengBot(star.Star):
             await event.send(_mc("官方曲目封面正在更新中，请稍后再试"))
 
     async def terminate(self):
+        self._prefetch_stop.set()
         store.save_tokens()
 
 

@@ -23,6 +23,14 @@ def update_ids_from_file(path: Path | str | None = None) -> bool:
         OFFICIAL_IDS = {int(i) for i in ids}
         logger.debug(f"[歌曲] 从 {p} 载入 {len(OFFICIAL_IDS)} 个官谱 ID")
         return True
+    except FileNotFoundError:
+        # 首次运行还没有官谱列表是正常状态：所有歌曲先按非官谱处理，
+        # 管理员执行 #update all 后会写入。这里不报错，避免启动日志刷错误。
+        logger.info(f"[歌曲] 官谱 ID 文件不存在，先按空列表处理：{p}")
+        return False
+    except json.JSONDecodeError as exc:
+        logger.warning(f"[歌曲] 官谱 ID 文件格式错误，已忽略：{p} | {exc}")
+        return False
     except Exception as exc:
         logger.error(f"[歌曲] 官谱 ID 文件读取失败：{p} | {exc}")
         return False
