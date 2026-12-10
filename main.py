@@ -73,6 +73,34 @@ def _mc(message):
     return message
 
 
+# 只允许私聊使用的命令。
+#
+# 依据原 NoneBot 版（commands/login.py、commands/misc.py、commands/creator.py）：
+# 这些功能要么会回显登录凭证（Token），要么涉及手机号/短信验证码，
+# 要么产出可被滥用的兑换码，在群里执行等于把敏感信息广播给所有人。
+# 注意：`登录`（二维码）不在此列——按需求允许在群聊发起，Token 只绑定发起者。
+PRIVATE_ONLY_COMMANDS = frozenset(
+    {
+        "手机号登录",
+        "生成兑换码",
+        "全家桶",
+        "#token",
+        "#token0",
+        "#setToken0",  # 命令在别名表里统一成 #settoken0
+        "#settoken0",
+        "#refresh",
+        "#logout",
+        "#clearlogin",
+        "#save",  # 需要管理员，且会回显 Token 条数，群里无意义
+        "#load",
+    }
+)
+
+
+def _is_private_only(command: str) -> bool:
+    return command in PRIVATE_ONLY_COMMANDS
+
+
 class DanceFengBot(star.Star):
     """跨平台舞立方命令；适配器只使用 AstrBot 统一消息接口。"""
 
@@ -262,6 +290,14 @@ class DanceFengBot(star.Star):
             "#update": "#update",
         }
         command = aliases.get(command, command)
+
+        # 私聊专用命令统一在这里拦一次，避免每个分支各写一遍、漏掉其一。
+        # 兑换码本身（15 位）也走这条规则：群里贴码就等于公开。
+        is_code = len(command) == 15 and command.isalnum()
+        if (is_code or _is_private_only(command)) and not event.is_private_chat():
+            await event.send(_mc("该功能仅支持私聊使用，请私聊我"))
+            return
+
         if command == "help":
             await event.send(_mc("舞小枫：登录、个人信息、看看你的、战力分析、战力分析b30、战力分析ap30、分数列表、歌曲成绩、查找舞立方、我的创作者信息、我的自制谱、生成兑换码、兑换码全家桶、更新封面"))
             return
@@ -279,9 +315,6 @@ class DanceFengBot(star.Star):
             await event.send(_mc("已请求取消当前登录"))
             return
         if command in {"创作者信息", "我的自制谱", "生成兑换码", "全家桶"}:
-            if command in {"生成兑换码", "全家桶"} and not event.is_private_chat():
-                await event.send(_mc("兑换码比较敏感，请私聊生成"))
-                return
             await self._creator(event, command, args)
             return
         if command == "机台":
@@ -299,9 +332,6 @@ class DanceFengBot(star.Star):
             await self._admin_update(event, args)
             return
         if command == "#settoken0":
-            if not event.is_private_chat():
-                await event.send(_mc("请私聊设置默认 Token"))
-                return
             if not self._is_admin(event):
                 return
             parts = [p for p in re.split(r"[\s,，]+", args.strip()) if p]
@@ -334,26 +364,18 @@ class DanceFengBot(star.Star):
             return
         if command == "#token0":
             token = store.user_tokens_map.get("0")
-            if not event.is_private_chat():
-                await event.send(_mc("默认 Token 只在私聊查询"))
-            elif token is None:
+            if token is None:
                 await event.send(_mc("默认 Token 不存在"))
             else:
                 await event.send(_mc(str(token)))
             return
         if command == "#clearlogin":
-            if not event.is_private_chat():
-                await event.send(_mc("请私聊操作"))
-                return
             store.log_status.discard(str(event.get_sender_id()))
             await event.send(_mc("已清空登录状态"))
             return
         if command == "#token":
             token = store.user_tokens_map.get(str(event.get_sender_id()))
-            # Token 只在私聊回显：群聊里任何人都能看到，等于公开登录凭证。
-            if not event.is_private_chat():
-                await event.send(_mc("Token 含登录凭证，只能私聊查询"))
-            elif token is None:
+            if token is None:
                 await event.send(_mc("当前账号未登录"))
             else:
                 await event.send(_mc(str(token)))
