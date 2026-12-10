@@ -547,15 +547,66 @@ class DanceFengBot(star.Star):
     async def _admin_update(self, event: AstrMessageEvent, args: str) -> None:
         if not self._is_admin(event):
             return
-        if args.lower() in {"official", "all"}:
+        lowered = args.lower()
+        if lowered in {"official", "all"}:
             ok = await asyncio.to_thread(update_ids_from_api)
             await event.send(_mc(f"官谱 ID {'已更新，共 ' + str(len(OFFICIAL_IDS)) + ' 个' if ok else '更新失败'}"))
             return
+        if lowered in {"supplement", "cover-supplement", "补充表"}:
+            await event.send(_mc("开始补齐缺失封面的本地补充表，请稍候…"))
+            try:
+                summary = await asyncio.to_thread(self._build_supplements)
+            except Exception as exc:
+                logger.warning(f"[封面补充表] 生成失败：{exc}")
+                await event.send(_mc(f"补充表生成失败：{exc}"))
+                return
+            await event.send(_mc(summary))
+            return
         try:
-            result = await asyncio.to_thread(update_official_covers, args.lower() in {"force", "all", "强制", "全部"})
+            result = await asyncio.to_thread(update_official_covers, lowered in {"force", "all", "强制", "全部"})
             await event.send(_mc(result.summary()))
         except CoverUpdateBusy:
             await event.send(_mc("官方曲目封面正在更新中，请稍后再试"))
+
+    def _build_supplements(self) -> str:
+        """用 wlfmaple 工具箱为「已知 ID 但本地缺图」的曲目补封面地址。
+
+        只处理已经在本地索引/补充表里登记过的 id，避免一次请求几百个外部接口；
+        想全量刷新仍走 #updateCover。
+        """
+        from nonebot_plugin_dancefengbot.music import cover as cover_module
+        from nonebot_plugin_dancefengbot.music.supplement import lookup_cover
+
+        known: set[int] = set()
+        for data in (
+            cover_module.read_local_cover_index(),
+            cover_module.read_supplement_index(),
+            cover_module._load_cover_index(True),
+            cover_module._load_cover_index(False),
+        ):
+            known |= {int(mid) for mid in data}
+        for cache in (cover_module.official_remote_cache_file, cover_module.custom_remote_cache_file):
+            try:
+                import json as _json
+
+                for item in _json.loads(cache.read_text(encoding="utf-8-sig")):
+                    known.add(int(item["MusicID"]))
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
+
+        missing = sorted(mid for mid in known if mid > 0 and cover_module.is_cover_absent(mid))
+        if not missing:
+            return "补充表无需更新：本地封面都齐全"
+
+        supplements = cover_module.read_supplement_index()
+        added = 0
+        for music_id in missing:
+            url = lookup_cover(music_id)
+            if url:
+                supplements[music_id] = url
+                added += 1
+        cover_module.save_supplement_index(supplements)
+        return f"缺失封面 {len(missing)} 个，补充表新增 {added} 条，共 {len(supplements)} 条"
 
     async def terminate(self):
         self._prefetch_stop.set()

@@ -193,12 +193,47 @@ gaodeMapKeys:
 export DCF_SKIP_ASSETS_DOWNLOAD=1
 ```
 
+### 封面补充表（CoverSupplements.json）
+
+远端封面索引（`dfb-miscellaneous` 的 `CoverData.json`）只覆盖一部分曲目，
+新曲、下架曲和部分非官谱查不到地址；舞立方官方 `MusicData/GetInfo` 对其中一些
+还会返回 403。这类缺口用大枫树工具箱（[wlfmaple.cn](https://wlfmaple.cn/#tools)）
+的官方封面接口补一张本地表：
+
+```
+DcConfig/Images/Cover/CoverSupplements.json
+```
+
+格式与 `CoverData` 一致：`[{"MusicID": 13965, "CoverURL": "https://..."}]`。
+插件解析封面地址的优先级为：
+
+1. 远端索引（官谱会合并本地 `CoverData`）
+2. **本地补充表 `CoverSupplements.json`**
+3. 舞立方官方接口
+
+生成方式二选一：
+
+```bash
+# 扫描本地缺封面的 ID（官谱列表 + 各索引登记过的 id）
+python tools/build_cover_supplements.py --missing
+
+# 指定 ID
+python tools/build_cover_supplements.py --ids 13965,23681,202
+```
+
+管理员也可以在机器人里发 `#update supplement`，插件会用同一套查询补表
+（只处理本地已登记但缺图的 ID，避免一次打几百个外部请求）。
+
+补充表只存「地址」，不存图片本身；图片仍在
+`Images/Cover/OfficialImage` 与 `CustomImage` 下。
+
 ### 其它文件
 
 - `UserTokens.json`：登录后自动写入，包含 `accessToken` / `refreshToken`，
   属于敏感数据，请勿公开分享并定期备份；删除它等同于让用户退出登录。
 - `UserCommands.json`：预留配置，默认不启用。
 - `TokenIds.json`：旧版二维码登录使用，现已废弃，不再读取或生成。
+- `Images/Cover/CoverSupplements.json`：封面本地补充表，见上一节。
 
 ### 环境变量
 

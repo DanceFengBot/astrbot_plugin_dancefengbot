@@ -37,6 +37,9 @@ custom_img_path.mkdir(parents=True, exist_ok=True)
 local_cover_index_file: Path = cover_img_path / "CoverData"
 official_remote_cache_file: Path = cover_img_path / "OfficialCoverData.json"
 custom_remote_cache_file: Path = cover_img_path / "CustomCoverData.json"
+# 本地补充表：远端索引里查不到的曲目（新曲、下架曲、非官谱）在这里补地址。
+# 由 tools/build_cover_supplements.py 生成，格式与 CoverData 一致。
+supplement_cover_file: Path = cover_img_path / "CoverSupplements.json"
 
 # 官谱 / 非官谱封面索引（JSON 集）地址
 _OFFICIAL_COVER_DATA_URL = (
@@ -246,14 +249,58 @@ def _fetch_index_remote(official: bool) -> dict[int, str]:
     return {}
 
 
+def read_supplement_index() -> dict[int, str]:
+    """读取本地补充表（``CoverSupplements.json``），失败返回空表。
+
+    补充表只放远端索引覆盖不到的曲目，键是 MusicID，值是可直接下载的封面地址。
+    文件不存在是正常状态（还没跑过生成脚本）。
+    """
+    try:
+        data = json.loads(supplement_cover_file.read_text(encoding="utf-8-sig"))
+    except FileNotFoundError:
+        return {}
+    except (OSError, json.JSONDecodeError) as exc:
+        logger.warning(f"[封面索引] 补充表读取失败，已忽略：{supplement_cover_file} | {exc}")
+        return {}
+    index = _index_from_json(data, "CoverURL", "CoverFull")
+    if index:
+        logger.debug(f"[封面索引] 补充表已加载 {len(index)} 条：{supplement_cover_file}")
+    return index
+
+
+def save_supplement_index(urls: dict[int, str]) -> int:
+    """整体写入本地补充表，返回条数。"""
+    payload = [
+        {"MusicID": music_id, "CoverURL": cover_url}
+        for music_id, cover_url in sorted(urls.items())
+        if cover_url
+    ]
+    supplement_cover_file.parent.mkdir(parents=True, exist_ok=True)
+    tmp = supplement_cover_file.with_suffix(supplement_cover_file.suffix + ".tmp")
+    tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    os.replace(tmp, supplement_cover_file)
+    logger.info(f"[封面索引] 补充表已写入 {len(payload)} 条：{supplement_cover_file}")
+    return len(payload)
+
+
 def _resolve_cover_url(id: int) -> str:
-    """按官谱 / 非官谱索引取封面地址；找不到时退回舞立方接口。"""
+    """按优先级解析封面地址。
+
+    顺序：远端索引（含官谱本地合并）→ 本地补充表 → 舞立方官方接口。
+    补充表排在官方接口前，因为接口对部分新曲/下架曲会返回 403 或空地址。
+    """
     official = is_official(id)
     kind = "官谱" if official else "非官谱"
     url = _load_cover_index(official).get(id, "")
     if url:
         return url
-    logger.warning(f"[歌曲封面] id={id}（{kind}）未在索引中找到，改用官方接口地址")
+
+    supplement = read_supplement_index().get(id, "")
+    if supplement:
+        logger.debug(f"[歌曲封面] id={id}（{kind}）使用本地补充表地址")
+        return supplement
+
+    logger.warning(f"[歌曲封面] id={id}（{kind}）未在索引与补充表中找到，改用官方接口地址")
     return get_music(id).cover_url
 
 
