@@ -37,6 +37,12 @@ def update_ids_from_file(path: Path | str | None = None) -> bool:
 
 
 def update_ids_from_api(path: Path | str | None = None) -> bool:
+    """从接口重建官谱 ID 列表。
+
+    注意：必须**整体替换**而不是累加。早先的实现用 ``OFFICIAL_IDS.add()``，
+    接口下线或曲目下架后旧 ID 永远残留，官谱/非官谱判定会越来越偏（实测残留
+    过 42 个已不在列表里的 ID，导致官谱封面被存到 CustomImage）。
+    """
     global OFFICIAL_IDS
     logger.info("[歌曲] 从接口批量更新官谱 ID 列表")
     resp = http_get(
@@ -51,13 +57,24 @@ def update_ids_from_api(path: Path | str | None = None) -> bool:
     if resp is None:
         logger.error("[歌曲] 官谱列表请求失败")
         return False
+    if resp.status_code != 200:
+        logger.error(f"[歌曲] 官谱列表接口异常，状态码 {resp.status_code}；保留现有 {len(OFFICIAL_IDS)} 条")
+        return False
     try:
         arr = resp.json()
     except Exception as exc:
         logger.error(f"[歌曲] 官谱列表解析失败：{exc}；内容（前 200 字符）：{resp.text[:200]}")
         return False
-    for obj in arr:
-        OFFICIAL_IDS.add(obj.get("MusicID", 0))
+    if not isinstance(arr, list) or not arr:
+        logger.error("[歌曲] 官谱列表为空或格式异常，保留现有列表")
+        return False
+
+    rebuilt = {int(obj["MusicID"]) for obj in arr if obj.get("MusicID")}
+    if not rebuilt:
+        logger.error("[歌曲] 官谱列表未解析出任何 MusicID，保留现有列表")
+        return False
+    OFFICIAL_IDS = rebuilt
+
     p = Path(path) if path else _OFFICIAL_IDS_FILE
     try:
         p.write_text(
