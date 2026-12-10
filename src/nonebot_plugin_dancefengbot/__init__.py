@@ -15,7 +15,7 @@ from nonebot.adapters.onebot.v11 import Bot, FriendRequestEvent
 
 from .config import Config
 
-__version__ = "2026.12.1"
+__version__ = "2026.12.11"
 
 __plugin_meta__ = PluginMetadata(
     name="舞小枫",
