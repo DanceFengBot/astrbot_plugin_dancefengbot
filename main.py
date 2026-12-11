@@ -739,8 +739,22 @@ class DanceFengBot(star.Star):
         return f"缺失封面 {len(missing)} 个，补充表新增 {added} 条，共 {len(supplements)} 条"
 
     async def terminate(self):
+        """插件卸载/重启时保存 Token。
+
+        **不能无条件覆盖**：如果启动时因为路径或临时故障加载到空表，直接
+        ``save_tokens()`` 会把磁盘上已有的登录态抹成 ``{}``（实测发生过一次，
+        用户被迫重新扫码）。因此内存为空而磁盘有内容时跳过保存。
+        """
         self._bg_stop.set()
-        store.save_tokens()
+        try:
+            if not store.user_tokens_map and store.USER_TOKENS_FILE.is_file():
+                on_disk = store.load_tokens()
+                if on_disk:
+                    logger.warning(f"[Token存储] 内存为空但磁盘有 {len(on_disk)} 条，跳过保存以免覆盖已有登录态")
+                    return
+            store.save_tokens()
+        except Exception as exc:
+            logger.warning(f"[Token存储] 退出保存失败：{exc}")
 
 
 __all__ = ["DanceFengBot"]
