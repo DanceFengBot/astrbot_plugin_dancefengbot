@@ -8,11 +8,23 @@ on:
     paths:
       - "src/**"
       - "tests/**"
+      - "tools/**"
       - "uv.lock"
       - "pyproject.toml"
       - ".github/workflows/**"
 
 jobs:
+  framework-free:
+    name: Framework-Free
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 业务层不得导入 nonebot / astrbot
+        run: python tools/check_framework_free.py
+
   prek:
     name: Prek
     runs-on: ubuntu-latest
