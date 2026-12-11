@@ -19,8 +19,8 @@ from pathlib import Path
 _HERE = Path(__file__).resolve()
 sys.path.insert(0, str(_HERE.parents[1] / "src"))
 
-from nonebot_plugin_dancefengbot.core.logging import configure_logger  # noqa: E402
-from nonebot_plugin_dancefengbot.core.paths import configure_paths  # noqa: E402
+from nonebot_plugin_dancefengbot.core.paths import configure_paths
+from nonebot_plugin_dancefengbot.core.logging import configure_logger
 
 
 def _setup(config_dir: Path, verbose: bool) -> None:

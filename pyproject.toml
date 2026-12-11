@@ -134,8 +134,8 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-# tools/ 是命令行脚本，用 print 输出进度是预期行为
-"tools/*" = ["T201"]
+# tools/ 是命令行脚本：用 print 输出进度、用同步 pathlib 读文件都是预期行为
+"tools/*" = ["T201", "ASYNC240"]
 
 [tool.ruff.lint.isort]
 length-sort = true
