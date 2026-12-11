@@ -78,7 +78,9 @@ def get_client() -> httpx.AsyncClient:
     if need_new:
         _client = httpx.AsyncClient(timeout=_TIMEOUT, follow_redirects=True)
         _client_loop_id = current_loop_id
-    return _client
+    client = _client
+    assert client is not None  # 上面分支保证已赋值
+    return client
 
 
 def set_client(client: httpx.AsyncClient | None) -> None:
