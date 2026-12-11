@@ -16,6 +16,7 @@
 from __future__ import annotations
 
 import time
+import asyncio
 import urllib.parse
 from typing import Any
 from pathlib import Path
@@ -29,6 +30,14 @@ _TIMEOUT = httpx.Timeout(30.0, connect=15.0)
 
 # 全局共享的异步客户端：连接复用，避免每次请求重新握手
 _client: httpx.AsyncClient | None = None
+
+# 创建 `_client` 时的事件循环 id。
+# httpx.AsyncClient 内部持有 anyio 绑定的 loop 引用，**不能跨事件循环复用**。
+# AstrBot 重启插件时会新建事件循环，而模块级 `_client` 还留着上一个（已关闭）
+# 循环创建的对象；此时 `is_closed` 仍为 False，首次请求就会抛
+# `RuntimeError: Event loop is closed`。实测每次重启后第一次 GetQrCode 必失败、
+# 第二次才成功，就是这个原因。所以这里额外记录 loop id，变了就重建。
+_client_loop_id: int | None = None
 
 # URL 中需要掩码的参数名（小写比较）
 _SENSITIVE_QUERY_KEYS: frozenset[str] = frozenset(
@@ -49,23 +58,46 @@ _MASK = "***"
 
 
 def get_client() -> httpx.AsyncClient:
-    """返回全局 ``AsyncClient``，首次调用时创建。"""
-    global _client
-    if _client is None or _client.is_closed:
+    """返回全局 ``AsyncClient``，首次调用或事件循环变化时创建。
+
+    httpx.AsyncClient 绑定创建时的事件循环。若当前 loop 与创建时不同
+    （插件重启会新建 loop），旧 client 虽然 ``is_closed`` 为 False，
+    但一用就抛 ``Event loop is closed``，因此必须重建。
+    """
+    global _client, _client_loop_id
+
+    try:
+        current_loop_id = id(asyncio.get_running_loop())
+    except RuntimeError:
+        # 没有运行中的 loop（理论上不该发生），保持原行为
+        current_loop_id = _client_loop_id
+
+    need_new = (
+        _client is None
+        or _client.is_closed
+        or (current_loop_id is not None and _client_loop_id != current_loop_id)
+    )
+    if need_new:
         _client = httpx.AsyncClient(timeout=_TIMEOUT, follow_redirects=True)
+        _client_loop_id = current_loop_id
     return _client
 
 
 def set_client(client: httpx.AsyncClient | None) -> None:
     """替换全局客户端（测试注入 mock transport 时使用）。"""
-    global _client
+    global _client, _client_loop_id
     _client = client
+    try:
+        _client_loop_id = id(asyncio.get_running_loop())
+    except RuntimeError:
+        _client_loop_id = None
 
 
 async def close_client() -> None:
     """关闭全局客户端，供插件停止时调用。"""
-    global _client
+    global _client, _client_loop_id
     client, _client = _client, None
+    _client_loop_id = None
     if client is not None and not client.is_closed:
         await client.aclose()
 

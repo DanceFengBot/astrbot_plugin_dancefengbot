@@ -199,11 +199,15 @@ class DanceFengBot(star.Star):
         plugin_config.api_keys._load()
         store.user_tokens_map = store.load_tokens()
 
+        # 登录状态按「用户」索引，而不是按「会话」。
+        # 原因：`unified_msg_origin` 里带平台实例 id，而同一台机器可能挂多个
+        # bot 实例且都在同一个群里响应；此时在实例 A 发 `/登录`、在实例 B 发
+        # `/取消`，sid 不同就取消不掉。用发送者 id 做 key 才能跨实例取消。
         self._login_busy: set[str] = set()
         self._login_cancelled: set[str] = set()
-        # 每个会话一个取消信号；_wait_login_cancel 等它，取消时 set()
+        # 每个用户一个取消信号；_wait_login_cancel 等它，取消时 set()
         self._login_cancel_events: dict[str, asyncio.Event] = {}
-        # 手机号登录等待中的输入 future：{umo: Future}
+        # 手机号登录等待中的输入 future：{uid: Future}
         self._pending_input: dict[str, asyncio.Future] = {}
         self._bg_stop = threading.Event()
         self._start_background_tasks()
@@ -355,16 +359,16 @@ class DanceFengBot(star.Star):
             return
         command = ALIASES.get(command, command)
 
-        # 登录进行中：先处理“取消”，其余指令照常执行（不能让登录吞掉其它功能）。
-        sid = event.unified_msg_origin
-        if sid in self._login_busy:
+        # 登录状态按发送者 id 索引，跨平台实例也能取消（见 __init__ 注释）。
+        uid = str(event.get_sender_id() or "")
+        if uid and uid in self._login_busy:
             if command in {"取消登录", "取消"}:
-                self._signal_login_cancel(sid)
+                self._signal_login_cancel(uid)
                 await event.send(_mc("已请求取消当前登录"))
                 return
             # 手机号登录在等输入：把这条文本投递给它，然后结束本轮回调，
             # 注意**不能**再走命令分发，否则验证码会被当成未知指令。
-            pending = self._pending_input.get(sid)
+            pending = self._pending_input.get(uid)
             if pending is not None and not pending.done():
                 pending.set_result((event.message_str or "").strip())
                 return
@@ -564,12 +568,15 @@ class DanceFengBot(star.Star):
 
     # ------------------------------------------------------------ 二维码登录
     async def _login(self, event: AstrMessageEvent) -> None:
-        sid = event.unified_msg_origin
-        if sid in self._login_busy:
+        uid = str(event.get_sender_id() or "")
+        if not uid:
+            await event.send(_mc("无法识别发起登录的用户，请换个方式重试"))
+            return
+        if uid in self._login_busy:
             await event.send(_mc("登录流程已在进行中，请继续按提示操作"))
             return
-        self._login_busy.add(sid)
-        self._login_cancelled.discard(sid)
+        self._login_busy.add(uid)
+        self._login_cancelled.discard(uid)
         cancel_task = poll_task = None
         try:
             builder = TokenBuilder()
@@ -585,13 +592,13 @@ class DanceFengBot(star.Star):
             # session_waiter 会注册成该会话的全局拦截，把登录期间用户发的
             # 所有其它指令（比如 /mydc、/战力分析）全部吞掉——实测群里登录后
             # 5 分钟内所有指令都无响应。取消改为在 dispatch 里检测“取消”关键字。
-            cancel_task = asyncio.create_task(self._wait_login_cancel(sid))
+            cancel_task = asyncio.create_task(self._wait_login_cancel(uid))
             poll_task = asyncio.create_task(builder.get_token())
             done, _ = await asyncio.wait(
                 {cancel_task, poll_task},
                 return_when=asyncio.FIRST_COMPLETED,
             )
-            if cancel_task in done or sid in self._login_cancelled:
+            if cancel_task in done or uid in self._login_cancelled:
                 poll_task.cancel()
                 await event.send(_mc("登录已取消"))
                 return
@@ -609,9 +616,9 @@ class DanceFengBot(star.Star):
             for task in (cancel_task, poll_task):
                 if task is not None and not task.done():
                     task.cancel()
-            self._login_busy.discard(sid)
-            self._login_cancelled.discard(sid)
-            self._login_cancel_events.pop(sid, None)
+            self._login_busy.discard(uid)
+            self._login_cancelled.discard(uid)
+            self._login_cancel_events.pop(uid, None)
 
     def _signal_login_cancel(self, session_id: str) -> None:
         """标记取消并唤醒等待者。"""
@@ -633,7 +640,10 @@ class DanceFengBot(star.Star):
         if not phone.isdigit() or len(phone) < 7:
             await event.send(_mc("格式：手机号登录 (手机号)"))
             return
-        session_id = event.unified_msg_origin
+        session_id = str(event.get_sender_id() or "")
+        if not session_id:
+            await event.send(_mc("无法识别发起登录的用户，请换个方式重试"))
+            return
         if session_id in self._login_busy:
             await event.send(_mc("该会话已有登录流程进行中"))
             return
