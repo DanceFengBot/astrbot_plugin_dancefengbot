@@ -1,12 +1,8 @@
 """插件配置与目录解析。
 
-配置遵循 NoneBot 插件规范：
-
-* 可通过 ``.env`` 设置的插件选项使用 :func:`nonebot.get_plugin_config` 读取；
-* 配置文件目录、数据目录与缓存目录使用
-  `nonebot-plugin-localstore <https://github.com/nonebot/plugin-localstore>`_
-  提供的 ``get_plugin_config_dir`` / ``get_plugin_data_dir`` /
-  ``get_plugin_cache_dir`` 获取（默认位于系统用户目录，而不是当前工作目录）。
+**框架无关**：目录解析走 :mod:`.core.paths`（纯 pathlib + 环境变量），
+不再依赖 NoneBot 的 ``get_plugin_config`` 或 ``nonebot-plugin-localstore``。
+同一份代码可以在 NoneBot、AstrBot 或纯 Python 环境下使用。
 
 目录用途：
 
@@ -15,62 +11,49 @@
 * 数据目录：``Images/``、``Fonts/`` 等图片与字体素材；
 * 缓存目录：消息中发送的临时图片（由定时任务每天清理）。
 
-如需保持旧版 ``DcConfig`` 目录的位置，可在 ``.env`` 中设置
-``DCF_CONFIG_DIR``（以及可选的 ``DCF_DATA_DIR`` / ``DCF_CACHE_DIR``）。
+目录位置由环境变量决定（优先级见 ``core.paths``）：
+``DCF_CONFIG_DIR`` / ``DCF_DATA_DIR`` / ``DCF_CACHE_DIR``；
+兼容旧变量 ``DCF_CONFIG_PATH``；都没有时用当前目录下的 ``DcConfig``。
+宿主也可以调用 ``core.paths.configure_paths(root)`` 显式指定。
 """
 
 from __future__ import annotations
 
-import os
 import json
 from pathlib import Path
 
 import yaml
-from nonebot import logger, require, get_plugin_config
 from pydantic import BaseModel
 
-require("nonebot_plugin_localstore")
-
-from nonebot_plugin_localstore import (
-    get_plugin_data_dir,
-    get_plugin_cache_dir,
-    get_plugin_config_dir,
-)
-
-# 机器人管理员（大铃），对应 Java 端 ``PlainTextHandler.adminsSet``。
-# 除此之外，NoneBot 的 ``SUPERUSERS`` 配置同样会被视为管理员。
-ADMINS: set[int] = {2587037271}
-
-# 真值写法
-_TRUE_VALUES = {"1", "true", "yes", "on"}
+from .core.paths import data_dir, cache_dir, config_dir
+from .core.logging import logger
 
 
 class Config(BaseModel):
-    """插件配置项（在 ``.env`` 中使用 ``DCF_`` 前缀设置）。"""
+    """插件配置项声明（供 NoneBot 的 ``__plugin_meta__`` 使用）。
+
+    pydantic 是普通三方库、不是框架，业务层其他模块并不依赖它。
+    """
 
     dcf_config_dir: Path | None = None
     dcf_data_dir: Path | None = None
     dcf_cache_dir: Path | None = None
 
 
-_plugin_config = get_plugin_config(Config)
+# 机器人管理员（大铃），对应 Java 端 ``PlainTextHandler.adminsSet``。
+# NoneBot 模式下 ``SUPERUSERS`` 同样被视为管理员（见 deps.is_admin_user）。
+ADMINS: set[int] = {2587037271}
 
+# 真值写法
+_TRUE_VALUES = {"1", "true", "yes", "on"}
 
-def _legacy_config_dir() -> Path | None:
-    """兼容旧版 ``DCF_CONFIG_PATH`` 环境变量。"""
-    value = os.environ.get("DCF_CONFIG_PATH")
-    if not value:
-        return None
-    logger.warning("[配置] DCF_CONFIG_PATH 已弃用，请改用 DCF_CONFIG_DIR 或 localstore 的目录配置")
-    return Path(value).expanduser()
-
-
-# 配置 / 数据 / 缓存目录
-CONFIG_DIR: Path = (
-    (_plugin_config.dcf_config_dir or _legacy_config_dir() or get_plugin_config_dir()).expanduser().resolve()
-)
-DATA_DIR: Path = (_plugin_config.dcf_data_dir or get_plugin_data_dir()).expanduser().resolve()
-CACHE_DIR: Path = (_plugin_config.dcf_cache_dir or get_plugin_cache_dir()).expanduser().resolve()
+# 配置 / 数据 / 缓存目录。
+# 具体位置由 core.paths 决定（纯 pathlib + 环境变量，不依赖 localstore）：
+#   DCF_CONFIG_DIR / DCF_DATA_DIR / DCF_CACHE_DIR，或旧变量 DCF_CONFIG_PATH，
+#   都没有时用 ./DcConfig。
+CONFIG_DIR: Path = config_dir()
+DATA_DIR: Path = data_dir()
+CACHE_DIR: Path = cache_dir()
 
 # 数据目录下的素材子目录（首次运行自动创建）
 _DATA_SUBDIRS: tuple[str, ...] = (

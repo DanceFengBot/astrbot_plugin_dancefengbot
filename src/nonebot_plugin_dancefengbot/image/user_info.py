@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from PIL import Image
-from nonebot import logger
 
 from ..token import Token
 from .common import _badge_url
@@ -14,6 +13,7 @@ from ..info.user import UserInfo
 from ..api.ladder import Ladder
 from ..info.status import InfoStatus
 from ..utils.fonts import load_font
+from ..core.logging import logger
 from ..info.account import AccountInfo
 from ..info.reply_item import ReplyItem
 

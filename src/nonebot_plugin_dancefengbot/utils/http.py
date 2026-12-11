@@ -22,7 +22,8 @@ from pathlib import Path
 from collections.abc import Callable
 
 import httpx
-from nonebot import logger
+
+from ..core.logging import logger
 
 _TIMEOUT = httpx.Timeout(30.0, connect=15.0)
 

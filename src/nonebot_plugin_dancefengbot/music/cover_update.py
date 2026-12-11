@@ -24,10 +24,9 @@ import time
 import asyncio
 from dataclasses import dataclass
 
-from nonebot import logger
-
 from .cover import download_cover, is_cover_absent, save_local_cover_index
 from ..utils.http import http_get
+from ..core.logging import logger
 
 # 歌曲排行榜接口：musicIndex=0 表示全部歌曲（2~6 为各语种分类）
 _RANKING_API = "https://dancedemo.shenghuayule.com/Dance/api/User/GetMusicRankingNew"

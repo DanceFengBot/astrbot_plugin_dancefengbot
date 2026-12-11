@@ -10,9 +10,9 @@ from pathlib import Path
 from functools import lru_cache
 
 from PIL import ImageFont
-from nonebot import logger
 
 from ..config import DATA_DIR
+from ..core.logging import logger
 
 FONTS_DIR: Path = DATA_DIR / "Fonts"
 

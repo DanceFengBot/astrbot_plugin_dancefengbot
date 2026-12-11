@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-from nonebot import logger
-
 from ..token import Token
 from .status import InfoStatus
 from ..utils.http import http_get
+from ..core.logging import logger
 
 _BASE = "https://dancedemo.shenghuayule.com/Dance"
 

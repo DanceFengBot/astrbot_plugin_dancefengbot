@@ -5,12 +5,11 @@ from __future__ import annotations
 import json
 from typing import TypeVar
 
-from nonebot import logger
-
 from .recorded import RecordedMusicInfo
 from .rank_music import RankMusicInfo
 from ..utils.http import http_get
 from .recent_music import RecentMusicInfo
+from ..core.logging import logger
 
 _BASE = "https://dancedemo.shenghuayule.com/Dance"
 

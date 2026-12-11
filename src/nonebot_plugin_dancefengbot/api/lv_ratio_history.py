@@ -5,10 +5,9 @@ from __future__ import annotations
 import json
 from datetime import datetime
 
-from nonebot import logger
-
 from ..token import Token
 from ..utils.http import http_get
+from ..core.logging import logger
 
 _URL = "https://dancedemo.shenghuayule.com/Dance/api/User/GetLvRatioHistory"
 

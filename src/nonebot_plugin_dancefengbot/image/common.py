@@ -10,13 +10,13 @@ from functools import cache
 from collections.abc import Sequence
 
 from PIL import Image
-from nonebot import logger
 
 from .drawer import BLACK, WHITE, ImageDrawer, read_image
 from .effect import TextEffect, ImageEffect
 from ..config import DATA_DIR
 from ..music.cover import ensure_covers, get_cover_or_default
 from ..utils.fonts import load_font
+from ..core.logging import logger
 from ..ratio.recorded import RecordedMusicInfo
 from ..ratio.acc_grade import AccGrade
 

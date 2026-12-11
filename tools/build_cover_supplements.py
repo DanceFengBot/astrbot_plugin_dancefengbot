@@ -32,21 +32,13 @@ _SRC = Path(__file__).resolve().parents[1] / "src"
 sys.path.insert(0, str(_SRC))
 
 
-# 业务层依赖 nonebot / localstore；在非 NoneBot 环境（如本机命令行）先装兼容桩。
-# 桩只用于让 import 通过，这里指向系统临时目录，避免在仓库或工作目录里生成 DcConfig。
-def _preinstall_shim() -> None:
-    import tempfile
+# 业务层已完全框架无关，脚本可直接导入。这里只需把目录指向临时位置，
+# 避免在仓库或工作目录里生成 DcConfig（真正的目录由 --config 参数决定）。
+import tempfile as _tempfile
 
-    root = Path(tempfile.gettempdir()) / "dcfb-shim-placeholder"
-    try:
-        from nonebot_plugin_dancefengbot._astrbot_shim import install_shim
+from nonebot_plugin_dancefengbot.core.paths import configure_paths as _configure_paths
 
-        install_shim(root)
-    except Exception:
-        pass
-
-
-_preinstall_shim()
+_configure_paths(Path(_tempfile.gettempdir()) / "dcfb-script-placeholder")
 
 from nonebot_plugin_dancefengbot.music.supplement import lookup_cover
 

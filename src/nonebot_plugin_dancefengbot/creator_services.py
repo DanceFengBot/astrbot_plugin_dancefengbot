@@ -4,10 +4,9 @@ from __future__ import annotations
 
 import asyncio
 
-from nonebot import logger
-
 from .token import Token
 from .api.maker import PublishedMusic, generate_music_code
+from .core.logging import logger
 
 PAGE_SIZE = 10
 MAX_CODES = 50

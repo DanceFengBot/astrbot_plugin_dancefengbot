@@ -14,10 +14,9 @@ import asyncio
 import urllib.parse
 from pathlib import Path
 
-from nonebot import logger
-
 from .token import Token
 from ..utils.http import http_get, http_post
+from ..core.logging import logger
 
 _BASE = "https://dancedemo.shenghuayule.com/Dance"
 

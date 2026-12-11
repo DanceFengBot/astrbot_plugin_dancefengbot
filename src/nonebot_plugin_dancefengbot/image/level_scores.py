@@ -4,8 +4,6 @@ from __future__ import annotations
 
 import math
 
-from nonebot import logger
-
 from ..token import Token
 from .common import (
     BLACK,
@@ -14,6 +12,7 @@ from .common import (
     draw_music_grid,
     prepare_ratio_card,
 )
+from ..core.logging import logger
 from ..ratio.calculator import average, get_all_rank_list
 from ..ratio.rank_music import RankMusicInfo
 

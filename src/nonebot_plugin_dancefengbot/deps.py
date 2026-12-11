@@ -1,14 +1,16 @@
-"""NoneBot 命令所需的共享依赖与工具。"""
+"""NoneBot 适配层依赖。
+
+**文件职责已收窄**：真正的工具（计时、图片落盘、缓存清理、Token 解析）都搬到了
+:mod:`.core.utils`，这里只保留 NoneBot 特有的命令规则（``Rule`` / ``Matcher``）。
+
+导入本模块需要 NoneBot。框架无关代码请直接用 ``core.utils``。
+"""
 
 from __future__ import annotations
 
-import re
-import time
 import asyncio
-from pathlib import Path
-from datetime import datetime
 
-from nonebot import logger, get_driver
+from nonebot import get_driver
 from nonebot.rule import Rule
 from nonebot.matcher import Matcher
 from nonebot.adapters.onebot.v11 import (
@@ -18,18 +20,17 @@ from nonebot.adapters.onebot.v11 import (
     PrivateMessageEvent,
 )
 
-from . import store
 from .token import Token
-from .config import ADMINS, CACHE_DIR
+from .config import ADMINS
+from .core.utils import (
+    ON_INVALID,
+    ON_NO_LOGIN,
+    Timer,
+    clear_cache,
+    save_generated_image,
+)
 
-ON_NO_LOGIN = '好像还没有登录诶(´。＿。｀)\n私信发送"登录"一起来玩吧！'
-ON_INVALID = "小枫看到登录身份过期了💦\n重新私信登录恢复吧💦"
-
-# 生成图片的缓存目录：生成完毕后先落盘，再直接发送缓存内的源文件
-# （目录由 config.ensure_config() 与 localstore 共同保证存在）
-
-# 缓存文件名中的日期格式，形如 ``UserInfoImage_2587037271_20261008.png``
-_DATE_FORMAT = "%Y%m%d"
+# 这两个文案在 core.utils 已定义，这里仅做转出（保持旧的导入路径可用）
 
 
 async def _is_private(event) -> bool:
@@ -66,76 +67,10 @@ async def to_thread(func, *args, **kwargs):
     return await asyncio.to_thread(func, *args, **kwargs)
 
 
-class Timer:
-    """统计一段业务耗时（毫秒），用于控制台调试输出。"""
-
-    __slots__ = ("_start",)
-
-    def __init__(self) -> None:
-        self._start = time.perf_counter()
-
-    @property
-    def elapsed_ms(self) -> int:
-        return int((time.perf_counter() - self._start) * 1000)
-
-    def __str__(self) -> str:
-        return f"{self.elapsed_ms}ms"
-
-
-def _today_stamp() -> str:
-    """当天日期戳（``YYYYMMDD``），用于拼接缓存文件名。"""
-    return datetime.now().strftime(_DATE_FORMAT)
-
-
-def save_generated_image(image_bytes: bytes, method: str, qq: str | int, ext: str = "png") -> Path:
-    """把代码生成的图片保存到插件缓存目录。
-
-    文件名为 ``<操作>_<QQ号>_<日期>.<ext>``，日期格式为 ``YYYYMMDD``，
-    例如 ``UserInfoImage_2587037271_20261008.png``。同一天内同一操作的图片
-    会覆盖同名文件，避免缓存无限膨胀；每天 0:00 会清空该目录。
-    """
-    CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    # QQ 官方平台的 sender id 是 openid，可能很长；这里做文件名安全化，
-    # 避免出现路径分隔符或超长文件名导致写盘失败。
-    safe_qq = re.sub(r"[^0-9A-Za-z_-]", "_", str(qq))[:80] or "user"
-    safe_method = re.sub(r"[^0-9A-Za-z_-]", "_", str(method)) or "image"
-    path = CACHE_DIR / f"{safe_method}_{safe_qq}_{_today_stamp()}.{ext.lstrip('.')}"
-    path.write_bytes(image_bytes)
-    logger.debug(f"[图片缓存] 生成图片已保存：{path}")
-    return path
-
-
 def generated_image_segment(image_bytes: bytes, method: str, qq: str | int, ext: str = "png") -> MessageSegment:
-    """把生成的图片存入插件缓存目录后，以源文件（本地文件路径）形式发送。"""
+    """把生成的图片存入缓存目录后，以源文件（本地路径）形式发送。"""
     path = save_generated_image(image_bytes, method, qq, ext)
     return MessageSegment.image(path.resolve().as_uri())
-
-
-def clear_cache(keep_current_day: bool = False) -> int:
-    """清理插件缓存目录内的图片缓存，返回删除的文件数。
-
-    ``keep_current_day=True`` 时保留文件名日期为当天的缓存（用于启动时清掉上一次
-    运行遗留的图片）；默认清空目录内的全部文件，由每天 0:00 的定时任务调用。
-    单个文件删除失败（例如正被其它进程占用）只记录告警，不影响其余文件。
-    """
-    if not CACHE_DIR.is_dir():
-        CACHE_DIR.mkdir(parents=True, exist_ok=True)
-        return 0
-
-    today = _today_stamp()
-    removed = 0
-    for item in CACHE_DIR.iterdir():
-        try:
-            if not item.is_file():
-                continue
-            if keep_current_day and item.stem.endswith(f"_{today}"):
-                continue
-            item.unlink()
-            removed += 1
-        except OSError as exc:
-            logger.warning(f"[缓存清理] 删除失败：{item} | {exc}")
-    logger.info(f"[缓存清理] 已清理 {removed} 个缓存图片{'（保留当天缓存）' if keep_current_day else ''}：{CACHE_DIR}")
-    return removed
 
 
 async def resolve_token(
@@ -144,15 +79,29 @@ async def resolve_token(
     no_login: str = ON_NO_LOGIN,
     invalid: str = ON_INVALID,
 ) -> Token | None:
-    """按 QQ 号解析可用 Token；不存在或失效时发送提示并返回 ``None``。"""
-    token = store.user_tokens_map.get(str(qq))
-    if token is None:
-        logger.debug(f"[Token解析] QQ={qq} 未登录，已提示重新登录")
-        await matcher.send(no_login)
-        return None
-    if not await token.check_available():
-        logger.warning(f"[Token解析] QQ={qq} 的 Token 已失效，已提示重新登录")
-        await matcher.send(invalid)
-        return None
-    logger.debug(f"[Token解析] QQ={qq} 的 Token 可用，userId={token.user_id}")
+    """按 id 解析可用 Token；失效时通过 matcher 发提示并返回 ``None``。
+
+    NoneBot 专用薄封装，真正的判断逻辑在 ``core.utils.resolve_token_async``。
+    """
+    from .core.utils import resolve_token_async
+
+    token, message = await resolve_token_async(qq, no_login=no_login, invalid=invalid)
+    if token is None and message:
+        await matcher.send(message)
     return token
+
+
+__all__ = [
+    "ON_INVALID",
+    "ON_NO_LOGIN",
+    "Timer",
+    "admin_rule",
+    "clear_cache",
+    "generated_image_segment",
+    "group_rule",
+    "is_admin_user",
+    "private_rule",
+    "resolve_token",
+    "save_generated_image",
+    "to_thread",
+]

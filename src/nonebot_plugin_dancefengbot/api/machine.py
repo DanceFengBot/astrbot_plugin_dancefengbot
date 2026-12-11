@@ -5,11 +5,10 @@ from __future__ import annotations
 import json
 import urllib.parse
 
-from nonebot import logger
-
 from ..token import Token
 from ..config import api_keys
 from ..utils.http import http_get
+from ..core.logging import logger
 
 _BASE = "https://dancedemo.shenghuayule.com/Dance"
 

@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-from nonebot import logger
-
 from ..token import Token
 from ..utils.http import http_post
+from ..core.logging import logger
 
 
 async def gain_music_by_code(token: Token, code: str):

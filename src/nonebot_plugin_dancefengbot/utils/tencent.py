@@ -10,10 +10,9 @@ import json
 import time
 import hashlib
 
-from nonebot import logger
-
 from .http import http_post
 from ..config import api_keys
+from ..core.logging import logger
 
 _SERVICE = "ocr"
 _HOST = "ocr.tencentcloudapi.com"

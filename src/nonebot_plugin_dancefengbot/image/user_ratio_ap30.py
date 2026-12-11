@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from nonebot import logger
-
 from ..token import Token
 from .common import (
     BLACK,
@@ -14,6 +12,7 @@ from .common import (
     get_ratio_comment,
     prepare_ratio_card,
 )
+from ..core.logging import logger
 from ..ratio.calculator import (
     average,
     get_all_rank_list,

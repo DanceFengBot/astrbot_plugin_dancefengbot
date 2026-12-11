@@ -5,11 +5,10 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from nonebot import logger
-
 from .model import Music
 from ..config import CONFIG_DIR
 from ..utils.http import http_get
+from ..core.logging import logger
 
 OFFICIAL_IDS: set[int] = set()
 

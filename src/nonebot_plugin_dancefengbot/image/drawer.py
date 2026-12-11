@@ -6,10 +6,10 @@ import io
 from pathlib import Path
 
 from PIL import Image, ImageDraw
-from nonebot import logger
 
 from .effect import TextEffect, ImageEffect
 from ..utils.http import get_bytes_from_url
+from ..core.logging import logger
 
 BLACK = (0, 0, 0)
 WHITE = (255, 255, 255)

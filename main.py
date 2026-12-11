@@ -1,13 +1,12 @@
 """AstrBot 适配入口。
 
-上游自 v2026.12.11 起全面适配 NoneBot 插件规范（业务层依赖 ``nonebot.logger``、
-``nonebot_plugin_localstore``，且 HTTP / 图片 / API 层全部改为 async）。
-AstrBot 环境没有这些包，因此在导入任何业务模块之前先安装最小兼容桩
-（见 ``_astrbot_shim``），再把命令分发与消息适配做在这一层。
+业务层（``src/nonebot_plugin_dancefengbot/{core,api,image,info,music,ratio,token,utils}``）
+是**框架无关**的纯 Python：日志走 ``core.logging``、目录走 ``core.paths``，
+不导入 nonebot 或 astrbot。本文件只负责把 AstrBot 的消息事件翻译成业务调用。
 
-本文件只做三件事：
+三件事：
 
-1. 装桩、初始化插件私有数据目录；
+1. 初始化插件私有目录（注入 ``core.paths``）与日志（注入 ``core.logging``）；
 2. 把 AstrBot 的统一消息事件翻译成业务层调用（全部 ``await``）；
 3. 处理平台差异：消息链包装、实例白名单、群聊/私聊权限、宵禁与延迟。
 """
@@ -25,19 +24,22 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent / "src"))
 
 from astrbot.api import AstrBotConfig, star, logger  # type: ignore[import-not-found]
-from astrbot.api.util import session_waiter, get_astrbot_plugin_data_path  # type: ignore[import-not-found]
+from astrbot.api.util import get_astrbot_plugin_data_path  # type: ignore[import-not-found]
 from astrbot.api.event import MessageChain, AstrMessageEvent, filter  # type: ignore[import-not-found]
 
-# 插件私有数据根目录。config / data / cache 三个子目录都由桩指向这里，
+# 插件私有数据根目录：配置 / 数据 / 缓存都放在这里，
 # 与旧版 DcConfig 布局一致，已有素材与 Token 不需要搬迁。
 _PLUGIN_ROOT = Path(get_astrbot_plugin_data_path()) / "astrbot_plugin_dancefengbot"
 _DC_CONFIG = _PLUGIN_ROOT / "DcConfig"
 
-from nonebot_plugin_dancefengbot._astrbot_shim import install_shim
+# 先把目录和日志注入 core，再导入业务模块（它们会在导入时读目录）
+from nonebot_plugin_dancefengbot.core.paths import configure_paths
+from nonebot_plugin_dancefengbot.core.logging import configure_logger
 
-install_shim(_DC_CONFIG)
+configure_paths(_DC_CONFIG)
+configure_logger(logger)
 
-from nonebot_plugin_dancefengbot import deps, store
+from nonebot_plugin_dancefengbot import store
 from nonebot_plugin_dancefengbot import config as plugin_config
 from nonebot_plugin_dancefengbot.image import (
     UserInfoImage,
@@ -54,9 +56,15 @@ from nonebot_plugin_dancefengbot.music import (
 )
 from nonebot_plugin_dancefengbot.ratio import get_song_records
 from nonebot_plugin_dancefengbot.token import Token, TokenBuilder
-from nonebot_plugin_dancefengbot.curfew import active_window, current_settings
 from nonebot_plugin_dancefengbot.api.maker import MakerInfo, PublishedMusic
+from nonebot_plugin_dancefengbot.core.utils import (
+    save_generated_image,
+)
 from nonebot_plugin_dancefengbot.api.machine import Machine
+from nonebot_plugin_dancefengbot.core.curfew import (
+    active_window,
+    current_settings,
+)
 from nonebot_plugin_dancefengbot.api.phone_login import PhoneLoginBuilder
 from nonebot_plugin_dancefengbot.info.reply_item import ReplyItem
 from nonebot_plugin_dancefengbot.info.song_score import format_song_score
@@ -195,6 +203,8 @@ class DanceFengBot(star.Star):
         self._login_cancelled: set[str] = set()
         # 每个会话一个取消信号；_wait_login_cancel 等它，取消时 set()
         self._login_cancel_events: dict[str, asyncio.Event] = {}
+        # 手机号登录等待中的输入 future：{umo: Future}
+        self._pending_input: dict[str, asyncio.Future] = {}
         self._bg_stop = threading.Event()
         self._start_background_tasks()
 
@@ -284,7 +294,7 @@ class DanceFengBot(star.Star):
         if not image:
             await event.send(_mc("图片生成失败，请稍后再试"))
             return
-        path = deps.save_generated_image(image, name, event.get_sender_id())
+        path = save_generated_image(image, name, event.get_sender_id())
         await event.send(MessageChain().file_image(str(path)))
 
     # ------------------------------------------------------------ 创作者
@@ -345,6 +355,23 @@ class DanceFengBot(star.Star):
             return
         command = ALIASES.get(command, command)
 
+        # 登录进行中：先处理“取消”，其余指令照常执行（不能让登录吞掉其它功能）。
+        sid = event.unified_msg_origin
+        if sid in self._login_busy:
+            if command in {"取消登录", "取消"}:
+                self._signal_login_cancel(sid)
+                await event.send(_mc("已请求取消当前登录"))
+                return
+            # 手机号登录在等输入：把这条文本投递给它，然后结束本轮回调，
+            # 注意**不能**再走命令分发，否则验证码会被当成未知指令。
+            pending = self._pending_input.get(sid)
+            if pending is not None and not pending.done():
+                pending.set_result((event.message_str or "").strip())
+                return
+        elif command == "取消登录":
+            await event.send(_mc("当前没有进行中的登录"))
+            return
+
         # 只有 Token / 手机号类命令要求私聊；扫码登录与兑换码在群里照常可用。
         if command in PRIVATE_ONLY_COMMANDS and not event.is_private_chat():
             await event.send(_mc("该功能涉及账号凭证，仅支持私聊使用"))
@@ -391,8 +418,8 @@ class DanceFengBot(star.Star):
             return
 
         if command == "取消登录":
-            self._signal_login_cancel(event.unified_msg_origin)
-            await event.send(_mc("已请求取消当前登录"))
+            # dispatch 已处理过进行中的登录；走到这里说明没有登录在进行
+            await event.send(_mc("当前没有进行中的登录"))
             return
 
         if command in {"创作者信息", "我的自制谱", "生成兑换码", "全家桶"}:
@@ -543,7 +570,7 @@ class DanceFengBot(star.Star):
             return
         self._login_busy.add(sid)
         self._login_cancelled.discard(sid)
-        waiter_task = cancel_task = poll_task = None
+        cancel_task = poll_task = None
         try:
             builder = TokenBuilder()
             qr_url = await builder.get_qrcode_url()
@@ -554,20 +581,14 @@ class DanceFengBot(star.Star):
                 MessageChain().url_image(qr_url).message("\n请扫码登录；最长等待 5 分钟，发送“取消”可退出。")
             )
 
-            @session_waiter(timeout=300, record_history_chains=False)
-            async def wait_qr(controller, response: AstrMessageEvent):
-                text = (response.message_str or "").strip()
-                # 只响应取消；其它消息不能让 waiter 结束，否则等于静默放弃登录
-                if text in {"取消", "取消登录"}:
-                    self._signal_login_cancel(sid)
-                    controller.stop()
-                    await response.send(_mc("登录已取消"))
-
-            waiter_task = asyncio.create_task(wait_qr(event))  # type: ignore[call-arg]
+            # 注意：这里**不能**用 session_waiter 等取消。
+            # session_waiter 会注册成该会话的全局拦截，把登录期间用户发的
+            # 所有其它指令（比如 /mydc、/战力分析）全部吞掉——实测群里登录后
+            # 5 分钟内所有指令都无响应。取消改为在 dispatch 里检测“取消”关键字。
             cancel_task = asyncio.create_task(self._wait_login_cancel(sid))
             poll_task = asyncio.create_task(builder.get_token())
             done, _ = await asyncio.wait(
-                {waiter_task, cancel_task, poll_task},
+                {cancel_task, poll_task},
                 return_when=asyncio.FIRST_COMPLETED,
             )
             if cancel_task in done or sid in self._login_cancelled:
@@ -585,7 +606,7 @@ class DanceFengBot(star.Star):
             store.save_tokens()
             await event.send(_mc(f"登录成功，舞立方 ID：{token.user_id}"))
         finally:
-            for task in (waiter_task, cancel_task, poll_task):
+            for task in (cancel_task, poll_task):
                 if task is not None and not task.done():
                     task.cancel()
             self._login_busy.discard(sid)
@@ -623,10 +644,10 @@ class DanceFengBot(star.Star):
             if not graph:
                 await event.send(_mc("图形验证码获取失败，请检查手机号"))
                 return
-            graph_path = deps.save_generated_image(graph, "LoginGraphCode", event.get_sender_id())
+            graph_path = save_generated_image(graph, "LoginGraphCode", event.get_sender_id())
             await event.send(MessageChain().message("请识别图片验证码，发送“取消”退出：").file_image(str(graph_path)))
 
-            graph_code = await self._wait_text(event, 180)
+            graph_code = await self._wait_text(session_id, 180)
             if graph_code is None or graph_code == "取消":
                 await event.send(_mc("手机号登录已取消或超时"))
                 return
@@ -638,7 +659,7 @@ class DanceFengBot(star.Star):
                 return
             await event.send(_mc("短信验证码已发送，请输入短信码；发送“取消”退出。"))
 
-            sms_code = await self._wait_text(event, 180)
+            sms_code = await self._wait_text(session_id, 180)
             if sms_code is None or sms_code == "取消":
                 await event.send(_mc("手机号登录已取消或超时"))
                 return
@@ -654,25 +675,24 @@ class DanceFengBot(star.Star):
             await event.send(_mc(f"登录成功，舞立方 ID：{token.user_id}"))
         finally:
             self._login_busy.discard(session_id)
+            self._pending_input.pop(session_id, None)
 
-    async def _wait_text(self, event: AstrMessageEvent, wait_seconds: int) -> str | None:
-        """等待用户在同一个会话里发一条文本，超时返回 None。"""
+    async def _wait_text(self, session_id: str, wait_seconds: int) -> str | None:
+        """等待该会话的下一条文本输入，超时返回 None。
+
+        实现是「登记 pending future，由 dispatch 投递」——**不用 session_waiter**，
+        否则等待期间用户发的其它指令会被全局拦截吞掉（实测群里登录时所有指令失效）。
+        """
         loop = asyncio.get_running_loop()
         future: asyncio.Future = loop.create_future()
-
-        @session_waiter(timeout=wait_seconds)
-        async def waiter(controller, response: AstrMessageEvent):
-            if not future.done():
-                future.set_result((response.message_str or "").strip())
-            controller.stop()
-
-        task = asyncio.create_task(waiter(event))  # type: ignore[call-arg]
+        self._pending_input[session_id] = future
         try:
             return await asyncio.wait_for(future, timeout=wait_seconds)
         except TimeoutError:
             return None
         finally:
-            task.cancel()
+            if self._pending_input.get(session_id) is future:
+                self._pending_input.pop(session_id, None)
 
     # ------------------------------------------------------------ 管理员
     async def _admin_update(self, event: AstrMessageEvent, args: str) -> None:

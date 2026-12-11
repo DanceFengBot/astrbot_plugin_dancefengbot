@@ -9,10 +9,9 @@ from __future__ import annotations
 import threading
 from pathlib import Path
 
-from nonebot import logger
-
 from .token import Token, TokenBuilder
 from .config import CONFIG_DIR
+from .core.logging import logger
 
 # QQ 号（字符串） -> Token，与 Java 端 HashMap<Long, Token> 一致（键为 QQ 号）
 user_tokens_map: dict[str, Token] = {}

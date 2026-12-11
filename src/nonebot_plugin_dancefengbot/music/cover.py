@@ -21,11 +21,11 @@ from pathlib import Path
 from collections.abc import Iterable
 
 from PIL import Image
-from nonebot import logger
 
 from .util import get_music, is_official
 from ..config import DATA_DIR
 from ..utils.http import http_get, get_bytes_from_url
+from ..core.logging import logger
 
 official_img_path: Path = DATA_DIR / "Images/Cover/OfficialImage"
 custom_img_path: Path = DATA_DIR / "Images/Cover/CustomImage"

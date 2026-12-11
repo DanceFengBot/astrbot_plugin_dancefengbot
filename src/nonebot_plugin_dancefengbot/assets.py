@@ -18,9 +18,8 @@ import zipfile
 from pathlib import Path, PurePosixPath
 from datetime import datetime
 
-from nonebot import logger
-
 from .utils.http import download_file
+from .core.logging import logger
 
 REPO_URL = "https://github.com/DanceFengBot/dfb-miscellaneous"
 ARCHIVE_PATH = "archive/refs/heads/main.zip"
