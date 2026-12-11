@@ -18,4 +18,6 @@ except ImportError:
     __plugin_meta__ = None
 else:
     from .nonebot_entry import *  # noqa: F403
-    from .nonebot_entry import __plugin_meta__, __version__  # noqa: F811
+    from .nonebot_entry import __version__, __plugin_meta__
+
+__all__ = ["__plugin_meta__", "__version__"]

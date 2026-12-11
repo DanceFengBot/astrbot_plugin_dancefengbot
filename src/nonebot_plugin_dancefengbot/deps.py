@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-import time
 import re
+import time
 import asyncio
 from pathlib import Path
 from datetime import datetime
@@ -150,7 +150,7 @@ async def resolve_token(
         logger.debug(f"[Token解析] QQ={qq} 未登录，已提示重新登录")
         await matcher.send(no_login)
         return None
-    if not await token.check_available:
+    if not await token.check_available():
         logger.warning(f"[Token解析] QQ={qq} 的 Token 已失效，已提示重新登录")
         await matcher.send(invalid)
         return None

@@ -221,7 +221,7 @@ async def _set_default_token_got(matcher: Matcher, raw: str = ArgPlainText("toke
     access, refresh = parts[0].strip(), parts[1].strip()
     token = Token(0, access, refresh, int(time.time() * 1000))
     logger.info("[Token管理] 正在校验默认 Token 可用性")
-    if await token.check_available:
+    if await token.check_available():
         store.user_tokens_map["0"] = token
         logger.info("[Token管理] 默认 Token 设置成功")
         await matcher.finish(f"默认Token设置成功：\n\n{token}")

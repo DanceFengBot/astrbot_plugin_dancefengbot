@@ -20,16 +20,17 @@
 
 from __future__ import annotations
 
-import argparse
-import json
 import os
 import sys
+import json
 import time
+import argparse
 from pathlib import Path
 
 # 允许脚本直接运行（不依赖已安装插件包）
 _SRC = Path(__file__).resolve().parents[1] / "src"
 sys.path.insert(0, str(_SRC))
+
 
 # 业务层依赖 nonebot / localstore；在非 NoneBot 环境（如本机命令行）先装兼容桩。
 # 桩只用于让 import 通过，这里指向系统临时目录，避免在仓库或工作目录里生成 DcConfig。
@@ -47,7 +48,7 @@ def _preinstall_shim() -> None:
 
 _preinstall_shim()
 
-from nonebot_plugin_dancefengbot.music.supplement import lookup_cover  # noqa: E402
+from nonebot_plugin_dancefengbot.music.supplement import lookup_cover
 
 
 def collect_missing_ids(config_path: Path, official_ids_file: Path | None) -> list[int]:
@@ -94,11 +95,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--sleep", type=float, default=0.4, help="每个请求之间的间隔秒数")
     args = parser.parse_args(argv)
 
-    import os
-
-    config_path = Path(
-        args.config or os.environ.get("DCF_CONFIG_PATH") or "./DcConfig"
-    ).resolve()
+    config_path = Path(args.config or os.environ.get("DCF_CONFIG_PATH") or "./DcConfig").resolve()
     if not config_path.is_dir():
         print(f"[error] DcConfig 不存在：{config_path}", file=sys.stderr)
         return 2
@@ -139,9 +136,7 @@ def main(argv: list[str] | None = None) -> int:
             time.sleep(args.sleep)
 
     payload = [
-        {"MusicID": music_id, "CoverURL": cover_url}
-        for music_id, cover_url in sorted(existing.items())
-        if cover_url
+        {"MusicID": music_id, "CoverURL": cover_url} for music_id, cover_url in sorted(existing.items()) if cover_url
     ]
     supplement_file.parent.mkdir(parents=True, exist_ok=True)
     tmp = supplement_file.with_suffix(".json.tmp")

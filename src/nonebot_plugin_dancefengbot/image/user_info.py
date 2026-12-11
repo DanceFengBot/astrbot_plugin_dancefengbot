@@ -20,7 +20,6 @@ from ..info.reply_item import ReplyItem
 _BG_PATH = DATA_DIR / "Images/UserInfoImage/Background2.png"
 
 
-
 class UserInfoImage:
     @staticmethod
     async def generate(token: Token, id: int) -> bytes | None:

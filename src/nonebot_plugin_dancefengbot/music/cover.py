@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import io
+import os
 import json
 import asyncio
 import threading
@@ -296,9 +297,7 @@ def read_supplement_index() -> dict[int, str]:
 def save_supplement_index(urls: dict[int, str]) -> int:
     """整体写入本地补充表，返回条数。"""
     payload = [
-        {"MusicID": music_id, "CoverURL": cover_url}
-        for music_id, cover_url in sorted(urls.items())
-        if cover_url
+        {"MusicID": music_id, "CoverURL": cover_url} for music_id, cover_url in sorted(urls.items()) if cover_url
     ]
     supplement_cover_file.parent.mkdir(parents=True, exist_ok=True)
     tmp = supplement_cover_file.with_suffix(supplement_cover_file.suffix + ".tmp")

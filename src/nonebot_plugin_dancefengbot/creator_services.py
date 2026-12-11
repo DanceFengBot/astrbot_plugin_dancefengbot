@@ -16,19 +16,33 @@ _MAX_CONSECUTIVE_FAILURES = 3
 
 
 def format_maker_info(info) -> str:
-    return "\n".join([
-        "🎨 创作者信息", f"名称：{info.user_name or '未知'}", f"ID：{info.user_id}",
-        f"创作等级：Lv.{info.maker_grade}", f"创作经验：{info.maker_exp:,}",
-        f"创作金币：{info.total_profit:,}", "创作者认证：已开通", "", "发送“我的自制谱”查看已发布作品",
-    ])
+    return "\n".join(
+        [
+            "🎨 创作者信息",
+            f"名称：{info.user_name or '未知'}",
+            f"ID：{info.user_id}",
+            f"创作等级：Lv.{info.maker_grade}",
+            f"创作经验：{info.maker_exp:,}",
+            f"创作金币：{info.total_profit:,}",
+            "创作者认证：已开通",
+            "",
+            "发送“我的自制谱”查看已发布作品",
+        ]
+    )
 
 
 def format_not_creator(info) -> str:
-    return "\n".join([
-        "🎨 创作者信息", f"名称：{info.user_name or '未知'}", f"ID：{info.user_id}",
-        "创作者认证：未开通", "", "你好像还不是舞立方的创作者哦～",
-        "在舞立方完成谱师认证并发布自制谱后，就能查看创作数据、生成兑换码啦",
-    ])
+    return "\n".join(
+        [
+            "🎨 创作者信息",
+            f"名称：{info.user_name or '未知'}",
+            f"ID：{info.user_id}",
+            "创作者认证：未开通",
+            "",
+            "你好像还不是舞立方的创作者哦～",
+            "在舞立方完成谱师认证并发布自制谱后，就能查看创作数据、生成兑换码啦",
+        ]
+    )
 
 
 def format_published(items: list[PublishedMusic], page: int, total: int = 0, has_more: bool = False) -> str:

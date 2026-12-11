@@ -14,20 +14,19 @@ AstrBot 环境没有这些包，因此在导入任何业务模块之前先安装
 
 from __future__ import annotations
 
-import asyncio
-import os
 import re
 import sys
-import threading
 import time
 import random
+import asyncio
+import threading
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent / "src"))
 
-from astrbot.api import AstrBotConfig, logger, star
-from astrbot.api.event import AstrMessageEvent, MessageChain, filter
-from astrbot.api.util import get_astrbot_plugin_data_path, session_waiter
+from astrbot.api import AstrBotConfig, star, logger  # type: ignore[import-not-found]
+from astrbot.api.util import session_waiter, get_astrbot_plugin_data_path  # type: ignore[import-not-found]
+from astrbot.api.event import MessageChain, AstrMessageEvent, filter  # type: ignore[import-not-found]
 
 # 插件私有数据根目录。config / data / cache 三个子目录都由桩指向这里，
 # 与旧版 DcConfig 布局一致，已有素材与 Token 不需要搬迁。
@@ -38,42 +37,42 @@ from nonebot_plugin_dancefengbot._astrbot_shim import install_shim
 
 install_shim(_DC_CONFIG)
 
-from nonebot_plugin_dancefengbot import config as plugin_config  # noqa: E402
-from nonebot_plugin_dancefengbot import deps, store  # noqa: E402
-from nonebot_plugin_dancefengbot.api.machine import Machine  # noqa: E402
-from nonebot_plugin_dancefengbot.api.maker import MakerInfo, PublishedMusic  # noqa: E402
-from nonebot_plugin_dancefengbot.api.phone_login import PhoneLoginBuilder  # noqa: E402
-from nonebot_plugin_dancefengbot.api.player_music import gain_music_by_code  # noqa: E402
-from nonebot_plugin_dancefengbot.creator_services import (  # noqa: E402
-    MAX_CODES,
-    PAGE_SIZE,
-    format_codes,
-    format_family,
-    format_maker_info,
-    format_not_creator,
-    format_published,
-    generate_codes,
-    generate_family,
-)
-from nonebot_plugin_dancefengbot.image import (  # noqa: E402
-    LevelScoresImage,
+from nonebot_plugin_dancefengbot import deps, store
+from nonebot_plugin_dancefengbot import config as plugin_config
+from nonebot_plugin_dancefengbot.image import (
     UserInfoImage,
+    UserRatioImage,
+    LevelScoresImage,
     UserRatioAP30Image,
     UserRatioBest30Image,
-    UserRatioImage,
 )
-from nonebot_plugin_dancefengbot.info.reply_item import ReplyItem  # noqa: E402
-from nonebot_plugin_dancefengbot.info.server_status import collect_status  # noqa: E402
-from nonebot_plugin_dancefengbot.info.song_score import format_song_score  # noqa: E402
-from nonebot_plugin_dancefengbot.music import (  # noqa: E402
+from nonebot_plugin_dancefengbot.music import (
     OFFICIAL_IDS,
     CoverUpdateBusy,
     update_ids_from_api,
     update_official_covers,
 )
-from nonebot_plugin_dancefengbot.ratio import get_song_records  # noqa: E402
-from nonebot_plugin_dancefengbot.curfew import active_window, current_settings  # noqa: E402
-from nonebot_plugin_dancefengbot.token import Token, TokenBuilder  # noqa: E402
+from nonebot_plugin_dancefengbot.ratio import get_song_records
+from nonebot_plugin_dancefengbot.token import Token, TokenBuilder
+from nonebot_plugin_dancefengbot.curfew import active_window, current_settings
+from nonebot_plugin_dancefengbot.api.maker import MakerInfo, PublishedMusic
+from nonebot_plugin_dancefengbot.api.machine import Machine
+from nonebot_plugin_dancefengbot.api.phone_login import PhoneLoginBuilder
+from nonebot_plugin_dancefengbot.info.reply_item import ReplyItem
+from nonebot_plugin_dancefengbot.info.song_score import format_song_score
+from nonebot_plugin_dancefengbot.api.player_music import gain_music_by_code
+from nonebot_plugin_dancefengbot.creator_services import (
+    MAX_CODES,
+    PAGE_SIZE,
+    format_codes,
+    format_family,
+    generate_codes,
+    generate_family,
+    format_published,
+    format_maker_info,
+    format_not_creator,
+)
+from nonebot_plugin_dancefengbot.info.server_status import collect_status
 
 
 def _mc(message):
@@ -114,27 +113,67 @@ PRIVATE_ONLY_COMMANDS = frozenset(
 )
 
 ALIASES = {
-    "菜单": "help", "帮助": "help",
-    "个人信息": "info", "看看我的": "info", "我的信息": "info", "我的舞立方": "info", "mydc": "info", "mywlf": "info",
-    "战力分析": "ratio", "我的战力": "ratio", "查看战力": "ratio", "myrt": "ratio",
-    "战力分析b30": "b30", "myrtb30": "b30", "战力分析ap30": "ap30", "myrtap30": "ap30",
-    "看看你的": "看看你的", "康康你的": "看看你的",
-    "查找": "机台", "查找舞立方": "机台",
-    "创作者信息": "创作者信息", "我的创作者信息": "创作者信息", "谱师信息": "创作者信息", "maker": "创作者信息", "makerinfo": "创作者信息",
-    "我的自制谱": "我的自制谱", "我的作品": "我的自制谱", "自制谱列表": "我的自制谱", "mypublish": "我的自制谱",
-    "生成兑换码": "生成兑换码", "批量生成兑换码": "生成兑换码", "gencode": "生成兑换码",
-    "兑换码全家桶": "全家桶", "自制谱全家桶": "全家桶", "familycode": "全家桶",
-    "分数列表": "分数列表", "歌曲成绩": "歌曲成绩", "单曲成绩": "歌曲成绩", "music": "歌曲成绩",
-    "myri": "myri", "回复文本项": "myri",
-    "服务器状态": "status", "#status": "status",
-    "更新封面": "更新封面", "#updatecover": "更新封面",
-    "舞立方登录": "登录", "qr登录": "登录",
-    "退出登录": "#logout", "#logout": "#logout",
-    "手机号登录": "手机号登录", "验证码登录": "手机号登录",
+    "菜单": "help",
+    "帮助": "help",
+    "个人信息": "info",
+    "看看我的": "info",
+    "我的信息": "info",
+    "我的舞立方": "info",
+    "mydc": "info",
+    "mywlf": "info",
+    "战力分析": "ratio",
+    "我的战力": "ratio",
+    "查看战力": "ratio",
+    "myrt": "ratio",
+    "战力分析b30": "b30",
+    "myrtb30": "b30",
+    "战力分析ap30": "ap30",
+    "myrtap30": "ap30",
+    "看看你的": "看看你的",
+    "康康你的": "看看你的",
+    "查找": "机台",
+    "查找舞立方": "机台",
+    "创作者信息": "创作者信息",
+    "我的创作者信息": "创作者信息",
+    "谱师信息": "创作者信息",
+    "maker": "创作者信息",
+    "makerinfo": "创作者信息",
+    "我的自制谱": "我的自制谱",
+    "我的作品": "我的自制谱",
+    "自制谱列表": "我的自制谱",
+    "mypublish": "我的自制谱",
+    "生成兑换码": "生成兑换码",
+    "批量生成兑换码": "生成兑换码",
+    "gencode": "生成兑换码",
+    "兑换码全家桶": "全家桶",
+    "自制谱全家桶": "全家桶",
+    "familycode": "全家桶",
+    "分数列表": "分数列表",
+    "歌曲成绩": "歌曲成绩",
+    "单曲成绩": "歌曲成绩",
+    "music": "歌曲成绩",
+    "myri": "myri",
+    "回复文本项": "myri",
+    "服务器状态": "status",
+    "#status": "status",
+    "更新封面": "更新封面",
+    "#updatecover": "更新封面",
+    "舞立方登录": "登录",
+    "qr登录": "登录",
+    "退出登录": "#logout",
+    "#logout": "#logout",
+    "手机号登录": "手机号登录",
+    "验证码登录": "手机号登录",
     "取消登录": "取消登录",
-    "#token": "#token", "#token0": "#token0", "#refresh": "#refresh",
-    "#save": "#save", "#load": "#load", "#setToken0": "#settoken0", "#settoken0": "#settoken0",
-    "#clearLogin": "#clearlogin", "#clearlogin": "#clearlogin",
+    "#token": "#token",
+    "#token0": "#token0",
+    "#refresh": "#refresh",
+    "#save": "#save",
+    "#load": "#load",
+    "#setToken0": "#settoken0",
+    "#settoken0": "#settoken0",
+    "#clearLogin": "#clearlogin",
+    "#clearlogin": "#clearlogin",
     "#update": "#update",
 }
 
@@ -145,7 +184,7 @@ class DanceFengBot(star.Star):
     def __init__(self, context, config: AstrBotConfig | None = None) -> None:
         super().__init__(context, config)
         self.config = config or {}
-        self.admins = {str(x) for x in self._cfg("admins", [])}
+        self.admins = {str(x) for x in (self._cfg("admins", []) or [])}
         self.platform_instance = str(self._cfg("platform_instance", "") or "").strip()
 
         # 业务层在 import 时已由 config.validate_config() 建好目录与默认配置
@@ -154,6 +193,8 @@ class DanceFengBot(star.Star):
 
         self._login_busy: set[str] = set()
         self._login_cancelled: set[str] = set()
+        # 每个会话一个取消信号；_wait_login_cancel 等它，取消时 set()
+        self._login_cancel_events: dict[str, asyncio.Event] = {}
         self._bg_stop = threading.Event()
         self._start_background_tasks()
 
@@ -273,9 +314,7 @@ class DanceFengBot(star.Star):
             if not items:
                 await event.send(_mc("该页没有作品"))
                 return
-            await event.send(
-                _mc(format_published(items, page, total, page * PAGE_SIZE < total))
-            )
+            await event.send(_mc(format_published(items, page, total, page * PAGE_SIZE < total)))
         elif command == "生成兑换码":
             parts = args.split()
             try:
@@ -292,9 +331,7 @@ class DanceFengBot(star.Star):
                 await event.send(_mc("自制谱列表获取失败"))
                 return
             entries, skipped = result
-            await event.send(
-                _mc(format_family(entries, skipped) if entries or skipped else "你还没有发布过自制谱")
-            )
+            await event.send(_mc(format_family(entries, skipped) if entries or skipped else "你还没有发布过自制谱"))
 
     # ------------------------------------------------------------ 命令分发
     @filter.event_message_type(filter.EventMessageType.ALL)
@@ -354,7 +391,7 @@ class DanceFengBot(star.Star):
             return
 
         if command == "取消登录":
-            self._login_cancelled.add(event.unified_msg_origin)
+            self._signal_login_cancel(event.unified_msg_origin)
             await event.send(_mc("已请求取消当前登录"))
             return
 
@@ -371,10 +408,7 @@ class DanceFengBot(star.Star):
                 await event.send(_mc(f"在“{args}”没有找到舞立方机台"))
                 return
             await event.send(
-                _mc("\n".join(
-                    f"{m.place_name} {'在线' if m.online else '离线'}\n{m.address}"
-                    for m in machines[:5]
-                ))
+                _mc("\n".join(f"{m.place_name} {'在线' if m.online else '离线'}\n{m.address}" for m in machines[:5]))
             )
             return
 
@@ -476,9 +510,7 @@ class DanceFengBot(star.Star):
             except ValueError:
                 await event.send(_mc("格式：分数列表 (等级) (页码)"))
                 return
-            await self._image(
-                event, await LevelScoresImage.generate(token, level, page), "LevelScoresImage"
-            )
+            await self._image(event, await LevelScoresImage.generate(token, level, page), "LevelScoresImage")
         elif command == "歌曲成绩":
             try:
                 song_id = int(args.split()[0])
@@ -519,9 +551,7 @@ class DanceFengBot(star.Star):
                 await event.send(_mc("二维码获取失败，请稍后再试"))
                 return
             await event.send(
-                MessageChain()
-                .url_image(qr_url)
-                .message("\n请扫码登录；最长等待 5 分钟，发送“取消”可退出。")
+                MessageChain().url_image(qr_url).message("\n请扫码登录；最长等待 5 分钟，发送“取消”可退出。")
             )
 
             @session_waiter(timeout=300, record_history_chains=False)
@@ -529,11 +559,11 @@ class DanceFengBot(star.Star):
                 text = (response.message_str or "").strip()
                 # 只响应取消；其它消息不能让 waiter 结束，否则等于静默放弃登录
                 if text in {"取消", "取消登录"}:
-                    self._login_cancelled.add(sid)
+                    self._signal_login_cancel(sid)
                     controller.stop()
                     await response.send(_mc("登录已取消"))
 
-            waiter_task = asyncio.create_task(wait_qr(event))
+            waiter_task = asyncio.create_task(wait_qr(event))  # type: ignore[call-arg]
             cancel_task = asyncio.create_task(self._wait_login_cancel(sid))
             poll_task = asyncio.create_task(builder.get_token())
             done, _ = await asyncio.wait(
@@ -560,11 +590,21 @@ class DanceFengBot(star.Star):
                     task.cancel()
             self._login_busy.discard(sid)
             self._login_cancelled.discard(sid)
+            self._login_cancel_events.pop(sid, None)
+
+    def _signal_login_cancel(self, session_id: str) -> None:
+        """标记取消并唤醒等待者。"""
+        self._login_cancelled.add(session_id)
+        event = self._login_cancel_events.get(session_id)
+        if event is not None:
+            event.set()
 
     async def _wait_login_cancel(self, session_id: str) -> None:
-        """轮询取消标记；0.2s 一次，避免空转占 CPU。"""
-        while session_id not in self._login_cancelled:
-            await asyncio.sleep(0.2)
+        """等待取消信号；用 Event 唤醒，不轮询。"""
+        event = self._login_cancel_events.setdefault(session_id, asyncio.Event())
+        if session_id in self._login_cancelled:
+            event.set()
+        await event.wait()
 
     # ------------------------------------------------------------ 手机号登录
     async def _phone_login(self, event: AstrMessageEvent, phone: str) -> None:
@@ -584,14 +624,10 @@ class DanceFengBot(star.Star):
                 await event.send(_mc("图形验证码获取失败，请检查手机号"))
                 return
             graph_path = deps.save_generated_image(graph, "LoginGraphCode", event.get_sender_id())
-            await event.send(
-                MessageChain()
-                .message("请识别图片验证码，发送“取消”退出：")
-                .file_image(str(graph_path))
-            )
+            await event.send(MessageChain().message("请识别图片验证码，发送“取消”退出：").file_image(str(graph_path)))
 
             graph_code = await self._wait_text(event, 180)
-            if graph_code in {None, "取消"}:
+            if graph_code is None or graph_code == "取消":
                 await event.send(_mc("手机号登录已取消或超时"))
                 return
             if not re.fullmatch(r"[0-9A-Za-z]{3,10}", graph_code):
@@ -603,7 +639,7 @@ class DanceFengBot(star.Star):
             await event.send(_mc("短信验证码已发送，请输入短信码；发送“取消”退出。"))
 
             sms_code = await self._wait_text(event, 180)
-            if sms_code in {None, "取消"}:
+            if sms_code is None or sms_code == "取消":
                 await event.send(_mc("手机号登录已取消或超时"))
                 return
             if not re.fullmatch(r"\d{4,8}", sms_code):
@@ -619,20 +655,20 @@ class DanceFengBot(star.Star):
         finally:
             self._login_busy.discard(session_id)
 
-    async def _wait_text(self, event: AstrMessageEvent, timeout: int) -> str | None:
+    async def _wait_text(self, event: AstrMessageEvent, wait_seconds: int) -> str | None:
         """等待用户在同一个会话里发一条文本，超时返回 None。"""
         loop = asyncio.get_running_loop()
         future: asyncio.Future = loop.create_future()
 
-        @session_waiter(timeout=timeout)
+        @session_waiter(timeout=wait_seconds)
         async def waiter(controller, response: AstrMessageEvent):
             if not future.done():
                 future.set_result((response.message_str or "").strip())
             controller.stop()
 
-        task = asyncio.create_task(waiter(event))
+        task = asyncio.create_task(waiter(event))  # type: ignore[call-arg]
         try:
-            return await asyncio.wait_for(future, timeout=timeout)
+            return await asyncio.wait_for(future, timeout=wait_seconds)
         except TimeoutError:
             return None
         finally:

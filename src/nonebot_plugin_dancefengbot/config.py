@@ -67,8 +67,8 @@ def _legacy_config_dir() -> Path | None:
 
 # 配置 / 数据 / 缓存目录
 CONFIG_DIR: Path = (
-    _plugin_config.dcf_config_dir or _legacy_config_dir() or get_plugin_config_dir()
-).expanduser().resolve()
+    (_plugin_config.dcf_config_dir or _legacy_config_dir() or get_plugin_config_dir()).expanduser().resolve()
+)
 DATA_DIR: Path = (_plugin_config.dcf_data_dir or get_plugin_data_dir()).expanduser().resolve()
 CACHE_DIR: Path = (_plugin_config.dcf_cache_dir or get_plugin_cache_dir()).expanduser().resolve()
 

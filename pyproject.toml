@@ -133,6 +133,10 @@ ignore = [
   "TID252", # relative-import
 ]
 
+[tool.ruff.lint.per-file-ignores]
+# tools/ 是命令行脚本，用 print 输出进度是预期行为
+"tools/*" = ["T201"]
+
 [tool.ruff.lint.isort]
 length-sort = true
 known-first-party = ["tests/*"]

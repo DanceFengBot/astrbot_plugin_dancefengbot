@@ -7,8 +7,8 @@
 
 from __future__ import annotations
 
-import json
 import os
+import json
 import time
 import asyncio
 import urllib.parse

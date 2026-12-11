@@ -21,8 +21,8 @@ from __future__ import annotations
 
 import sys
 import types
+from typing import Any, ClassVar
 from pathlib import Path
-from typing import Any
 
 _SHIM_FLAG = "_dcfb_astrbot_shim_installed"
 
@@ -42,7 +42,7 @@ class _LoggerProxy:
 
     def _target(self):
         try:
-            from astrbot.api import logger as astrbot_logger
+            from astrbot.api import logger as astrbot_logger  # type: ignore[import-not-found]
 
             return astrbot_logger
         except Exception:
@@ -79,8 +79,8 @@ class _NullRule:
 class _NullMatcher:
     """``nonebot.matcher.Matcher`` 的占位类型，仅供注解与 isinstance 检查。"""
 
-    state: dict = {}
-    temp = False
+    state: ClassVar[dict] = {}
+    temp: ClassVar[bool] = False
 
 
 class _NullEvent:
@@ -128,7 +128,7 @@ class _NullIgnoredException(Exception):
 class _NullConfigSection:
     """``get_driver().config`` 的最小替身，只提供业务层读到的字段。"""
 
-    superusers: set[str] = set()
+    superusers: ClassVar[set[str]] = set()
 
     def __getattr__(self, name: str):
         return None
@@ -186,7 +186,7 @@ def _install(plugin_root: Path) -> None:
         get_driver=get_driver,
         get_plugin_by_module_name=get_plugin_by_module_name,
     )
-    nonebot.__dcfb_stub__ = True
+    nonebot.__dcfb_stub__ = True  # type: ignore[attr-defined]
 
     _make_module("nonebot.matcher", Matcher=_NullMatcher)
     _make_module("nonebot.rule", Rule=_NullRule)
@@ -205,7 +205,7 @@ def _install(plugin_root: Path) -> None:
         FriendRequestEvent=_NullEvent,
         Message=list,
     )
-    onebot_pkg.v11 = onebot_v11
+    onebot_pkg.v11 = onebot_v11  # type: ignore[attr-defined]
 
     _make_module("nonebot.plugin", PluginMetadata=lambda **kwargs: kwargs)
 
@@ -216,9 +216,9 @@ def _install(plugin_root: Path) -> None:
         get_plugin_cache_dir=lambda: cache_dir,
         get_plugin_config_dir=lambda: config_dir,
     )
-    localstore.__dcfb_stub__ = True
+    localstore.__dcfb_stub__ = True  # type: ignore[attr-defined]
 
-    sys.modules[_SHIM_FLAG] = True
+    sys.modules[_SHIM_FLAG] = True  # type: ignore[assignment]
 
 
 def install_shim(plugin_root: Path | str) -> None:

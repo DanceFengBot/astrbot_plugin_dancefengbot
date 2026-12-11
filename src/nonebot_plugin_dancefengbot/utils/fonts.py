@@ -9,8 +9,8 @@ from __future__ import annotations
 from pathlib import Path
 from functools import lru_cache
 
-from nonebot import logger
 from PIL import ImageFont
+from nonebot import logger
 
 from ..config import DATA_DIR
 
