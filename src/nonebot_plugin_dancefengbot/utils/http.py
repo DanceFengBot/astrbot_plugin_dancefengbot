@@ -73,9 +73,7 @@ def get_client() -> httpx.AsyncClient:
         current_loop_id = _client_loop_id
 
     need_new = (
-        _client is None
-        or _client.is_closed
-        or (current_loop_id is not None and _client_loop_id != current_loop_id)
+        _client is None or _client.is_closed or (current_loop_id is not None and _client_loop_id != current_loop_id)
     )
     if need_new:
         _client = httpx.AsyncClient(timeout=_TIMEOUT, follow_redirects=True)
