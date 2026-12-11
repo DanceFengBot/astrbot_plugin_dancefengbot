@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+import re
 import asyncio
 from pathlib import Path
 from datetime import datetime
@@ -94,7 +95,11 @@ def save_generated_image(image_bytes: bytes, method: str, qq: str | int, ext: st
     会覆盖同名文件，避免缓存无限膨胀；每天 0:00 会清空该目录。
     """
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    path = CACHE_DIR / f"{method}_{qq}_{_today_stamp()}.{ext.lstrip('.')}"
+    # QQ 官方平台的 sender id 是 openid，可能很长；这里做文件名安全化，
+    # 避免出现路径分隔符或超长文件名导致写盘失败。
+    safe_qq = re.sub(r"[^0-9A-Za-z_-]", "_", str(qq))[:80] or "user"
+    safe_method = re.sub(r"[^0-9A-Za-z_-]", "_", str(method)) or "image"
+    path = CACHE_DIR / f"{safe_method}_{safe_qq}_{_today_stamp()}.{ext.lstrip('.')}"
     path.write_bytes(image_bytes)
     logger.debug(f"[图片缓存] 生成图片已保存：{path}")
     return path

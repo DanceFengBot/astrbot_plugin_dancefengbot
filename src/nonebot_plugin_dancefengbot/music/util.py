@@ -24,12 +24,26 @@ def update_ids_from_file(path: Path | str | None = None) -> bool:
         OFFICIAL_IDS = {int(i) for i in ids}
         logger.debug(f"[歌曲] 从 {p} 载入 {len(OFFICIAL_IDS)} 个官谱 ID")
         return True
+    except FileNotFoundError:
+        # 首次运行还没有官谱列表是正常状态：所有歌曲先按非官谱处理，
+        # 管理员执行 #update all 后会写入。这里不报错，避免启动日志刷错误。
+        logger.info(f"[歌曲] 官谱 ID 文件不存在，先按空列表处理：{p}")
+        return False
+    except json.JSONDecodeError as exc:
+        logger.warning(f"[歌曲] 官谱 ID 文件格式错误，已忽略：{p} | {exc}")
+        return False
     except Exception as exc:
         logger.error(f"[歌曲] 官谱 ID 文件读取失败：{p} | {exc}")
         return False
 
 
 async def update_ids_from_api(path: Path | str | None = None) -> bool:
+    """从接口重建官谱 ID 列表。
+
+    注意：必须**整体替换**而不是累加。早先的实现用 ``OFFICIAL_IDS.add()``，
+    接口下线或曲目下架后旧 ID 永远残留，官谱/非官谱判定会越来越偏（实测残留
+    过 42 个已不在列表里的 ID，导致官谱封面被存到 CustomImage）。
+    """
     global OFFICIAL_IDS
     logger.info("[歌曲] 从接口批量更新官谱 ID 列表")
     resp = await http_get(
@@ -44,13 +58,24 @@ async def update_ids_from_api(path: Path | str | None = None) -> bool:
     if resp is None:
         logger.error("[歌曲] 官谱列表请求失败")
         return False
+    if resp.status_code != 200:
+        logger.error(f"[歌曲] 官谱列表接口异常，状态码 {resp.status_code}；保留现有 {len(OFFICIAL_IDS)} 条")
+        return False
     try:
         arr = resp.json()
     except Exception as exc:
         logger.error(f"[歌曲] 官谱列表解析失败：{exc}；内容（前 200 字符）：{resp.text[:200]}")
         return False
-    for obj in arr:
-        OFFICIAL_IDS.add(obj.get("MusicID", 0))
+    if not isinstance(arr, list) or not arr:
+        logger.error("[歌曲] 官谱列表为空或格式异常，保留现有列表")
+        return False
+
+    rebuilt = {int(obj["MusicID"]) for obj in arr if obj.get("MusicID")}
+    if not rebuilt:
+        logger.error("[歌曲] 官谱列表未解析出任何 MusicID，保留现有列表")
+        return False
+    OFFICIAL_IDS = rebuilt
+
     p = Path(path) if path else _OFFICIAL_IDS_FILE
     try:
         p.write_text(

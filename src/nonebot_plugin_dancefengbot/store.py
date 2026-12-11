@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import threading
 from pathlib import Path
 
 from nonebot import logger
@@ -21,6 +22,9 @@ log_status: set[str] = set()
 
 USER_TOKENS_FILE: Path = CONFIG_DIR / "UserTokens.json"
 
+# 定时刷新、手动 #save、停机保存可能并发写同一个文件
+_save_lock = threading.Lock()
+
 
 def load_tokens() -> dict[str, Token]:
     """从磁盘加载 Token。"""
@@ -32,7 +36,8 @@ def load_tokens() -> dict[str, Token]:
 
 def save_tokens() -> int:
     """保存 Token 到磁盘，返回条数。"""
-    TokenBuilder.tokens_to_file(user_tokens_map, USER_TOKENS_FILE)
+    with _save_lock:
+        TokenBuilder.tokens_to_file(dict(user_tokens_map), USER_TOKENS_FILE)
     logger.debug(f"[Token存储] 已写入 {USER_TOKENS_FILE}，共 {len(user_tokens_map)} 条")
     return len(user_tokens_map)
 

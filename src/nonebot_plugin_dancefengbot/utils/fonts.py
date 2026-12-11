@@ -9,6 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 from functools import lru_cache
 
+from nonebot import logger
 from PIL import ImageFont
 
 from ..config import DATA_DIR
@@ -54,8 +55,13 @@ def load_font(name: str, size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageF
     """按字体名和字号加载 ``ImageFont``，带缓存。"""
     path = _find(name)
     if path is None:
+        logger.warning(f"[字体] 未找到可用字体文件（{name}），改用 Pillow 默认字体：{FONTS_DIR}")
         return ImageFont.load_default()
     try:
-        return ImageFont.truetype(str(path), size)
-    except Exception:
+        # TTC 容器显式选择第一个中文字体面，避免平台默认面不一致。
+        font = ImageFont.truetype(str(path), size, index=0)
+        logger.debug(f"[字体] 已加载：{path.name} size={size} family={font.getname()}")
+        return font
+    except Exception as exc:
+        logger.error(f"[字体] 加载失败：{path} size={size} | {exc}，改用 Pillow 默认字体")
         return ImageFont.load_default()

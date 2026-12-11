@@ -1,4 +1,59 @@
 
+# AstrBot 版舞小枫
+
+这是从 `DanceFengBot/nonebot-plugin-dancefengbot` 派生的多适配器分支。当前同时支持：
+
+- **NoneBot2**（原版行为，未改动）
+- **AstrBot**（新增适配层，见 `main.py`）
+
+## AstrBot 安装
+
+把仓库放到 AstrBot 的 `data/plugins/astrbot_plugin_dancefengbot`，重启后启用。
+依赖见 `requirements.txt`，数据保存在 `data/plugin_data/astrbot_plugin_dancefengbot/DcConfig/`。
+
+## 适配原理
+
+上游 v2026.12.11 起业务层全面依赖 NoneBot（`nonebot.logger`、`nonebot_plugin_localstore`），
+且 HTTP / 图片 / API 层全部异步。AstrBot 没有这些包，因此：
+
+- `_astrbot_shim.py` 在导入业务模块前注入最小兼容桩，让上游 40+ 文件零改动可复用；
+- 桩把 config / data / cache 三个目录都指向 `DcConfig`，旧数据无需搬迁；
+- `main.py` 负责把 AstrBot 统一事件翻译成业务层调用（全部 `await`）；
+- `__init__.py` 检测到 NoneBot 才加载 `nonebot_entry`，AstrBot 下只当业务库。
+
+## 私聊 / 群聊范围
+
+只有涉及登录凭证与手机号的命令要求私聊：
+`#token`、`#token0`、`#setToken0`、`#refresh`、`#clearlogin`、`#save`、`#load`、
+`手机号登录`（`验证码登录`）。
+
+其余命令群里照常可用，包括二维码 `登录`、`退出登录`（只删发起者自己的 Token）、
+兑换码生成与兑换。放开扫码登录是因为个人开发者拿不到陌生人私聊权限，群里扫码是唯一入口。
+
+QQ 官方 Bot 事件会跳过宵禁与回复延迟；私域平台仍按 `Curfew.json` 执行。
+
+## 封面补充表（CoverSupplements.json）
+
+远端封面索引只覆盖部分曲目，新曲、下架曲与部分非官谱查不到地址，官方接口有时还会 403。
+这类缺口用大枫树工具箱（[wlfmaple.cn](https://wlfmaple.cn/#tools)）补一张本地表：
+
+```
+DcConfig/Images/Cover/CoverSupplements.json
+```
+
+插件解析封面地址的优先级：**远端索引 → 本地补充表 → 官方接口**。
+
+```bash
+# 扫描本地缺封面的 ID
+python tools/build_cover_supplements.py --missing
+# 指定 ID
+python tools/build_cover_supplements.py --ids 13965,23681,202
+```
+
+管理员也可以发 `#update supplement` 让插件补表。
+
+---
+
 ## ✨ nonebot-plugin-dancefengbot ✨
 [![LICENSE](https://img.shields.io/github/license/DanceFengBot/nonebot-plugin-dancefengbot.svg)](./LICENSE)
 [![pypi](https://img.shields.io/pypi/v/nonebot-plugin-dancefengbot.svg)](https://pypi.python.org/pypi/nonebot-plugin-dancefengbot)

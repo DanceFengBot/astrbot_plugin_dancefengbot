@@ -34,14 +34,39 @@ cover_img_path: Path = DATA_DIR / "Images/Cover"
 # 与数据目录下 Images/Cover/CoverData 保持一致的文件格式：
 # [{"MusicID": 2, "CoverURL": "https://..."}, ...]
 local_cover_index_file: Path = cover_img_path / "CoverData"
+official_remote_cache_file: Path = cover_img_path / "OfficialCoverData.json"
+custom_remote_cache_file: Path = cover_img_path / "CustomCoverData.json"
+# 本地补充表：远端索引里查不到的曲目（新曲、下架曲、非官谱）在这里补地址。
+# 由 tools/build_cover_supplements.py 生成，格式与 CoverData 一致。
+supplement_cover_file: Path = cover_img_path / "CoverSupplements.json"
 
-# 官谱 / 非官谱封面索引（JSON 集）地址
+# 官谱 / 非官谱封面索引（JSON 集）地址。
+# raw.githubusercontent.com 在部分网络下会被重置，因此按顺序回退到公共镜像。
 _OFFICIAL_COVER_DATA_URL = (
     "https://raw.githubusercontent.com/DanceFengBot/dfb-miscellaneous/main/DanceCubeCover/Official/CoverData.json"
 )
 _CUSTOM_COVER_DATA_URL = (
     "https://raw.githubusercontent.com/DanceFengBot/dfb-miscellaneous/main/DanceCubeCover/Custom/CoverData.json"
 )
+_COVER_INDEX_URLS = {
+    True: (
+        _OFFICIAL_COVER_DATA_URL,
+        "https://gh-proxy.com/" + _OFFICIAL_COVER_DATA_URL,
+        "https://ghproxy.net/" + _OFFICIAL_COVER_DATA_URL,
+    ),
+    False: (
+        _CUSTOM_COVER_DATA_URL,
+        "https://gh-proxy.com/" + _CUSTOM_COVER_DATA_URL,
+        "https://ghproxy.net/" + _CUSTOM_COVER_DATA_URL,
+    ),
+}
+
+# GitHub Contents API 兜底：raw 与镜像都不可达时，api.github.com 往往还能通。
+_GITHUB_API_BASE = "https://api.github.com/repos/DanceFengBot/dfb-miscellaneous/contents/"
+_GITHUB_API_PATHS = {
+    True: "DanceCubeCover/Official/CoverData.json",
+    False: "DanceCubeCover/Custom/CoverData.json",
+}
 
 # 索引中封面地址的字段名：官谱用 CoverURL，非官谱用 PicPath
 _OFFICIAL_URL_KEY = "CoverURL"
@@ -112,28 +137,20 @@ def save_local_cover_index(urls: dict[int, str]) -> int:
 async def _load_cover_index(official: bool, *, force: bool = False) -> dict[int, str]:
     """加载封面索引（按官谱 / 非官谱区分），结果在进程内缓存。
 
-    官谱会额外合并本地索引（``CoverData``），远端索引不可用时也能取到封面。
-    返回 ``{歌曲 id: 封面地址}``；加载失败时返回空表（调用方会退回接口地址）。
+    加载顺序：raw -> gh-proxy -> ghproxy -> GitHub Contents API -> 本地持久化缓存。
+    官谱会额外合并本地 ``CoverData``，断网时也能取到封面。
     """
     with _cover_index_lock:
         if not force and official in _cover_index_cache:
             return _cover_index_cache[official]
 
-    url = _OFFICIAL_COVER_DATA_URL if official else _CUSTOM_COVER_DATA_URL
-    url_key = _OFFICIAL_URL_KEY if official else _CUSTOM_URL_KEY
-    kind = "官谱" if official else "非官谱"
-    index: dict[int, str] = {}
+    index = await _fetch_index_remote(official)
 
-    resp = await http_get(url, context=f"封面索引({kind})")
-    if resp is not None:
-        try:
-            for item in resp.json():
-                music_id = item.get("MusicID")
-                cover_url = item.get(url_key)
-                if music_id is not None and cover_url:
-                    index[int(music_id)] = str(cover_url)
-        except Exception as exc:
-            logger.error(f"[封面索引] {kind} 解析失败：{exc}")
+    if not index:
+        with _cover_index_lock:
+            index = _read_remote_cache(official)
+        if index:
+            logger.warning(f"[封面索引] 网络不可用，使用本地缓存 {len(index)} 条")
 
     if official:
         local = read_local_cover_index()
@@ -142,25 +159,174 @@ async def _load_cover_index(official: bool, *, force: bool = False) -> dict[int,
         if local:
             logger.debug(f"[封面索引] 官谱索引已合并本地索引 {len(local)} 条")
 
-    if index:
-        logger.debug(f"[封面索引] {kind} 已加载 {len(index)} 条封面地址")
-    else:
-        logger.error(f"[封面索引] {kind} 加载失败，索引为空：{url}")
+    if not index:
+        kind = "官谱" if official else "非官谱"
+        logger.error(f"[封面索引] {kind} 加载失败且本地缓存为空：{_COVER_INDEX_URLS[official][0]}")
 
     with _cover_index_lock:
         _cover_index_cache[official] = index
     return index
 
 
+async def _fetch_index_remote(official: bool) -> dict[int, str]:
+    """依次尝试 raw / 镜像 / GitHub API，返回 ``{id: url}``；全失败返回空表。"""
+    url_key = _OFFICIAL_URL_KEY if official else _CUSTOM_URL_KEY
+    kind = "官谱" if official else "非官谱"
+
+    for url in _COVER_INDEX_URLS[official]:
+        resp = await http_get(url, context=f"封面索引({kind})")
+        if resp is None or resp.status_code != 200:
+            continue
+        try:
+            payload = resp.json()
+        except Exception as exc:
+            logger.warning(f"[封面索引] {kind} 解析失败：{exc}")
+            continue
+        index = _index_from_payload(payload, url_key)
+        if index:
+            _write_remote_cache(official, payload)
+            logger.info(f"[封面索引] {kind} 已加载并缓存 {len(index)} 条")
+            return index
+
+    payload = await _fetch_index_via_github_api(official)
+    if payload:
+        index = _index_from_payload(payload, url_key)
+        if index:
+            _write_remote_cache(official, payload)
+            logger.info(f"[封面索引] {kind} 经 GitHub API 兜底加载 {len(index)} 条")
+            return index
+
+    return {}
+
+
+def _index_from_payload(payload, url_key: str) -> dict[int, str]:
+    if not isinstance(payload, list):
+        return {}
+    index: dict[int, str] = {}
+    for item in payload:
+        if not isinstance(item, dict):
+            continue
+        music_id_raw = item.get("MusicID")
+        cover_url = item.get(url_key)
+        if music_id_raw is None or not cover_url:
+            continue
+        try:
+            index[int(music_id_raw)] = str(cover_url)
+        except (TypeError, ValueError):
+            continue
+    return index
+
+
+async def _fetch_index_via_github_api(official: bool):
+    """用 GitHub Contents API 取索引（base64 正文），失败返回 None。"""
+    import base64
+
+    url = _GITHUB_API_BASE + _GITHUB_API_PATHS[official] + "?ref=main"
+    kind = "官谱" if official else "非官谱"
+    resp = await http_get(
+        url,
+        headers={
+            "Accept": "application/vnd.github+json",
+            "User-Agent": "DanceFengBot-AstrBot",
+        },
+        context=f"封面索引(GitHub API/{kind})",
+    )
+    if resp is None or resp.status_code != 200:
+        return None
+    try:
+        data = resp.json()
+        content = data.get("content") or ""
+        if not content:
+            return None
+        cleaned = content.replace("\n", "").replace("\r", "")
+        return json.loads(base64.b64decode(cleaned).decode("utf-8-sig"))
+    except Exception as exc:
+        logger.warning(f"[封面索引] GitHub API 解码失败：{exc}")
+        return None
+
+
+def _remote_cache_file(official: bool) -> Path:
+    return official_remote_cache_file if official else custom_remote_cache_file
+
+
+def _read_remote_cache(official: bool) -> dict[int, str]:
+    path = _remote_cache_file(official)
+    try:
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    return _index_from_payload(data, _OFFICIAL_URL_KEY if official else _CUSTOM_URL_KEY)
+
+
+def _write_remote_cache(official: bool, payload) -> None:
+    """原子写入索引缓存：先写临时文件再替换，避免并发读到半截 JSON。"""
+    path = _remote_cache_file(official)
+    tmp = path.with_suffix(path.suffix + f".{threading.get_ident()}.tmp")
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, path)
+    except OSError as exc:
+        logger.warning(f"[封面索引] 缓存索引写入失败：{path} | {exc}")
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
+def read_supplement_index() -> dict[int, str]:
+    """读取本地补充表（``CoverSupplements.json``），失败返回空表。
+
+    补充表只放远端索引覆盖不到的曲目，键是 MusicID，值是可直接下载的封面地址。
+    文件不存在是正常状态（还没跑过生成脚本）。
+    """
+    try:
+        data = json.loads(supplement_cover_file.read_text(encoding="utf-8-sig"))
+    except FileNotFoundError:
+        return {}
+    except (OSError, json.JSONDecodeError) as exc:
+        logger.warning(f"[封面索引] 补充表读取失败，已忽略：{supplement_cover_file} | {exc}")
+        return {}
+    index = _index_from_payload(data, "CoverURL") or _index_from_payload(data, "CoverFull")
+    if index:
+        logger.debug(f"[封面索引] 补充表已加载 {len(index)} 条：{supplement_cover_file}")
+    return index
+
+
+def save_supplement_index(urls: dict[int, str]) -> int:
+    """整体写入本地补充表，返回条数。"""
+    payload = [
+        {"MusicID": music_id, "CoverURL": cover_url}
+        for music_id, cover_url in sorted(urls.items())
+        if cover_url
+    ]
+    supplement_cover_file.parent.mkdir(parents=True, exist_ok=True)
+    tmp = supplement_cover_file.with_suffix(supplement_cover_file.suffix + ".tmp")
+    tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    os.replace(tmp, supplement_cover_file)
+    logger.info(f"[封面索引] 补充表已写入 {len(payload)} 条：{supplement_cover_file}")
+    return len(payload)
+
+
 async def _resolve_cover_url(id: int) -> str:
-    """按官谱 / 非官谱访问对应 JSON 集，用 id 取封面地址；找不到时退回接口地址。"""
+    """按优先级解析封面地址。
+
+    顺序：远端索引（官谱合并本地）-> 本地补充表 -> 舞立方官方接口。
+    补充表排在官方接口前，因为接口对部分新曲/下架曲会返回 403 或空地址。
+    """
     official = is_official(id)
     kind = "官谱" if official else "非官谱"
     url = (await _load_cover_index(official)).get(id, "")
     if url:
         logger.debug(f"[歌曲封面] id={id}（{kind}）从 JSON 集取到封面：{url}")
         return url
-    logger.warning(f"[歌曲封面] id={id}（{kind}）未在 JSON 集中找到封面，改用官方接口地址")
+
+    supplement = read_supplement_index().get(id, "")
+    if supplement:
+        logger.debug(f"[歌曲封面] id={id}（{kind}）使用本地补充表地址")
+        return supplement
+
+    logger.warning(f"[歌曲封面] id={id}（{kind}）未在索引与补充表中找到，改用官方接口地址")
     music = await get_music(id)
     return music.cover_url
 
@@ -238,12 +404,27 @@ async def ensure_covers(ids: Iterable[int], max_workers: int = 8) -> int:
 
 
 def get_cover_or_default(id: int) -> Image.Image | None:
-    """读取本地封面，缺失时返回默认封面（不触发下载）。"""
+    """读取本地封面，缺失时返回默认封面（不触发下载）。
+
+    默认封面 ``default.jpg`` 在素材包里并不总是存在，因此再退一步用素材包
+    自带的卡面图，避免整张战力图因为缺一张默认图而生成失败。
+    """
     if is_cover_absent(id):
         logger.debug(f"[歌曲封面] id={id} 本地封面缺失，使用默认封面")
         id = 0
+    path = _get_img_path(id)
     try:
-        return Image.open(_get_img_path(id)).convert("RGBA")
+        return Image.open(path).convert("RGBA")
     except Exception as exc:
-        logger.error(f"[歌曲封面] 封面读取失败：{_get_img_path(id)} | {exc}")
+        logger.warning(f"[歌曲封面] 封面读取失败：{path} | {exc}")
+        if id != 0:
+            return get_cover_or_default(0)
+        for fallback in (
+            DATA_DIR / "Images/UserRatioImage/Card1.png",
+            DATA_DIR / "Images/Material/Card1.png",
+        ):
+            try:
+                return Image.open(fallback).convert("RGBA")
+            except Exception:
+                continue
         return None

@@ -1,0 +1,13 @@
+{
+  "platform_instance": {
+    "type": "string",
+    "description": "只在这个机器人实例上响应（留空=全部）。多机器人共用插件时填写平台实例 ID，例如 default_<实例id>；实例 ID 可在 AstrBot 后台「机器人」列表查看，不是 appid。若已用 per_platform 按实例配置，请留空。",
+    "default": ""
+  },
+  "admins": {
+    "type": "list",
+    "description": "允许执行服务器状态、官谱与封面更新的 AstrBot 用户 ID",
+    "items": {"type": "string"},
+    "default": []
+  }
+}
