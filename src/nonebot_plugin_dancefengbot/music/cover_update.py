@@ -127,11 +127,24 @@ async def _fetch_category(index: int) -> dict[int, str]:
 
 
 async def fetch_official_cover_index() -> dict[int, str]:
-    """拉取官方曲目封面清单（优先 ``musicIndex=0`` 的全部歌曲）。"""
-    logger.info("[封面更新] 开始拉取官方曲目封面清单")
+    """拉取官方曲目封面清单（``{MusicID: cover_url}``）。
+
+    优先复用 :func:`official_ranking.fetch_ranking` 的缓存——两者打的是同一个
+    排行榜接口，复用可以避免每次预取都翻两遍 53 页。
+
+    只有在排行榜拉取失败（返回空表）时，才回退到按语种分类逐个拉。
+    """
+    from .official_ranking import fetch_ranking
+
+    index = await fetch_ranking()
+    if index:
+        logger.info(f"[封面更新] 复用排行榜缓存：{len(index)} 首")
+        return index
+
+    logger.warning("[封面更新] 排行榜缓存不可用，改为按语种分类拉取")
     index = await _fetch_category(_ALL_MUSIC_INDEX)
     if not index:
-        logger.warning("[封面更新] 全部歌曲清单为空，改为按语种分类拉取")
+        logger.warning("[封面更新] 全部歌曲清单为空，继续尝试各语种分类")
         for music_index in _FALLBACK_MUSIC_INDEXES:
             index.update(await _fetch_category(music_index))
     logger.info(f"[封面更新] 官方曲目封面清单共 {len(index)} 首")

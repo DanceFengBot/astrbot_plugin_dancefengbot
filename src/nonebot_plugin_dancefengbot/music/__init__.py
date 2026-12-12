@@ -18,18 +18,30 @@ from .cover_update import (
     update_official_covers,
     fetch_official_cover_index,
 )
+from .official_ranking import (
+    RANKING_CACHE_FILE,
+    fetch_ranking,
+    is_cache_stale,
+    get_cached_cover,
+    cache_age_seconds,
+)
 
 __all__ = [
     "OFFICIAL_IDS",
+    "RANKING_CACHE_FILE",
     "CoverUpdateBusy",
     "CoverUpdateResult",
     "Music",
+    "cache_age_seconds",
     "download_cover",
     "ensure_cover",
     "ensure_covers",
     "fetch_official_cover_index",
+    "fetch_ranking",
+    "get_cached_cover",
     "get_cover_or_default",
     "get_music",
+    "is_cache_stale",
     "is_cover_absent",
     "is_official",
     "read_local_cover_index",

@@ -51,6 +51,7 @@ from nonebot_plugin_dancefengbot.image import (
 from nonebot_plugin_dancefengbot.music import (
     OFFICIAL_IDS,
     CoverUpdateBusy,
+    fetch_ranking,
     update_ids_from_api,
     update_official_covers,
 )
@@ -262,6 +263,14 @@ class DanceFengBot(star.Star):
 
             # 2) 封面预取：先补一次，之后每 24 小时
             while not self._bg_stop.is_set():
+                # 2a) 官方排行榜封面（官方优先，实时覆盖新曲）
+                try:
+                    ranking = asyncio.run(fetch_ranking())
+                    logger.info(f"[排行榜封面] 当前 {len(ranking)} 首可用")
+                except Exception as exc:
+                    logger.warning(f"[排行榜封面] 刷新失败（不影响出图）：{exc}")
+
+                # 2b) 官方曲目封面清单（补图）
                 try:
                     result = asyncio.run(update_official_covers())
                     logger.info(
@@ -713,6 +722,16 @@ class DanceFengBot(star.Star):
             ok = await update_ids_from_api()
             count = len(OFFICIAL_IDS)
             await event.send(_mc(f"官谱 ID {'已更新，共 ' + str(count) + ' 个' if ok else '更新失败'}"))
+            return
+        if lowered in {"ranking", "排行榜"}:
+            await event.send(_mc("开始拉取官方排行榜封面清单（约 53 页），请稍候…"))
+            try:
+                ranking = await fetch_ranking(force=True)
+            except Exception as exc:
+                logger.warning(f"[排行榜封面] 手动刷新失败：{exc}")
+                await event.send(_mc(f"排行榜刷新失败：{exc}"))
+                return
+            await event.send(_mc(f"排行榜封面已更新：{len(ranking)} 首"))
             return
         if lowered in {"supplement", "cover-supplement", "补充表"}:
             await event.send(_mc("开始补齐缺失封面的本地补充表，请稍候…"))

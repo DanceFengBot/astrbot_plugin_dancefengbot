@@ -310,24 +310,57 @@ def save_supplement_index(urls: dict[int, str]) -> int:
 async def _resolve_cover_url(id: int) -> str:
     """按优先级解析封面地址。
 
-    顺序：远端索引（官谱合并本地）-> 本地补充表 -> 舞立方官方接口。
-    补充表排在官方接口前，因为接口对部分新曲/下架曲会返回 403 或空地址。
+    **官方优先，第三方兜底**（2026-12-12 定的策略）：
+
+    1. **官方排行榜缓存** —— 免 token、实时，覆盖 1040 首在榜曲目（含新曲）
+    2. **GitHub 索引** —— 第三方，但含 42 首已下架旧曲，与排行榜互补
+    3. **官方 GetInfo** —— 逐首查，当前 403，保留以便官方恢复后自动生效
+    4. **wlfmaple 补充表** —— 第三兜底，仅官谱有部分覆盖
+
+    前两级都是本地/内存读，几乎零开销；后两级才发网络请求。
     """
+    from .official_ranking import get_cached_cover
+
     official = is_official(id)
     kind = "官谱" if official else "非官谱"
-    url = (await _load_cover_index(official)).get(id, "")
+
+    # 1) 官方排行榜缓存（官方优先，且免 token）
+    ranking_cover = get_cached_cover(id)
+    if ranking_cover:
+        logger.debug(f"[歌曲封面] id={id}（{kind}）取自官方排行榜缓存")
+        return ranking_cover
+
+    # 2) GitHub 索引（含旧曲）
+    # 注意：两个索引都查，不完全依赖 is_official() 的判断——
+    # OfficialMusicIds.json 可能滞后或缺失（实测空列表时官谱会被query错目录），
+    # 先按判定查主索引，没命中再查另一侧，成本只是一次字典查询。
+    url = ""
+    if official:
+        url = (await _load_cover_index(True)).get(id, "")
+        if not url:
+            url = (await _load_cover_index(False)).get(id, "")
+    else:
+        url = (await _load_cover_index(False)).get(id, "")
+        if not url:
+            url = (await _load_cover_index(True)).get(id, "")
     if url:
         logger.debug(f"[歌曲封面] id={id}（{kind}）从 JSON 集取到封面：{url}")
         return url
 
+    # 3) 官方逐首接口（当前 403，官方恢复后自动生效）
+    music = await get_music(id)
+    if music.cover_url:
+        logger.debug(f"[歌曲封面] id={id}（{kind}）取自官方 GetInfo")
+        return music.cover_url
+
+    # 4) wlfmaple 兜底
     supplement = read_supplement_index().get(id, "")
     if supplement:
-        logger.debug(f"[歌曲封面] id={id}（{kind}）使用本地补充表地址")
+        logger.debug(f"[歌曲封面] id={id}（{kind}）使用 wlfmaple 补充表")
         return supplement
 
-    logger.warning(f"[歌曲封面] id={id}（{kind}）未在索引与补充表中找到，改用官方接口地址")
-    music = await get_music(id)
-    return music.cover_url
+    logger.warning(f"[歌曲封面] id={id}（{kind}）四个来源均未找到封面")
+    return ""
 
 
 def _get_img_path(id: int) -> Path:
