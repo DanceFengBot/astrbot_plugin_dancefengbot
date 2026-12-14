@@ -32,22 +32,33 @@
 
 QQ 官方 Bot 事件会跳过宵禁与回复延迟；私域平台仍按 `Curfew.json` 执行。
 
-## 封面补充表（CoverSupplements.json）
+## 封面来源与优先级
 
-远端封面索引只覆盖部分曲目，新曲、下架曲与部分非官谱查不到地址，官方接口有时还会 403。
-这类缺口用大枫树工具箱（[wlfmaple.cn](https://wlfmaple.cn/#tools)）补一张本地表：
+插件解析封面地址采用「**官方优先、第三方兜底**」四级策略：
+
+| 优先级 | 来源 | 说明 |
+|---|---|---|
+| 1 | **官方排行榜缓存** | `GetMusicRankingNew`，免 token，实时覆盖在榜曲目（含新曲），落盘 TTL 24h |
+| 2 | **远端封面索引** | `dfb-miscellaneous` 维护，含已下架旧曲 |
+| 3 | **官方逐首接口** | `MusicData/GetInfo`，当前 403，官方恢复后自动生效 |
+| 4 | **本地补充表** | 见下节，第三兜底 |
+
+前两级都是本地/内存读取，几乎无网络开销。排行榜缓存由后台任务每天刷新一次，
+也可用 `#update ranking` 手动触发。
+
+### 封面补充表（CoverSupplements.json）
+
+远端索引与排行榜仍覆盖不到时，可用大枫树工具箱（[wlfmaple.cn](https://wlfmaple.cn/#tools)）补一张本地表：
 
 ```
 DcConfig/Images/Cover/CoverSupplements.json
 ```
 
-插件解析封面地址的优先级：**远端索引 → 本地补充表 → 官方接口**。
-
 ```bash
 # 扫描本地缺封面的 ID
 python tools/build_cover_supplements.py --missing
 # 指定 ID
-python tools/build_cover_supplements.py --ids 13965,23681,202
+python tools/build_cover_supplements.py --ids <歌曲ID1>,<歌曲ID2>
 ```
 
 管理员也可以发 `#update supplement` 让插件补表。
@@ -264,7 +275,90 @@ export DCF_SKIP_ASSETS_DOWNLOAD=1
 
 ## 🎉 使用
 ### 指令表
-详见https://www.kdocs.cn/l/ccLRaUCuNMX0。
+
+以下指令 AstrBot 版与 NoneBot 版通用。指令前缀默认 `/`（NoneBot 由 `COMMAND_START` 控制），不带前缀也可用，私聊与群聊均支持（例外见下方「仅私聊」）。
+
+#### 查询类
+
+| 指令 | 别名 | 说明 | 参数 |
+|---|---|---|---|
+| `help` | 菜单、帮助 | 显示指令列表 | — |
+| `info` | 个人信息、看看我的、我的信息、我的舞立方、mydc、mywlf | 生成个人信息图 | — |
+| `ratio` | 战力分析、我的战力、查看战力、myrt | 生成战力分析图 | — |
+| `b30` | 战力分析b30、myrtb30 | Best 30 成绩图 | — |
+| `ap30` | 战力分析ap30、myrtap30 | AP 30 成绩图 | — |
+| `分数列表` | — | 全曲分数列表 | — |
+| `歌曲成绩` | 单曲成绩、music | 查询单曲成绩 | 歌曲 ID |
+| `看看你的` | 康康你的 | 查询他人资料 | 舞立方 ID |
+| `myri` | 回复文本项 | 以文本形式输出成绩 | 歌曲 ID |
+| `机台` | 查找、查找舞立方 | 查询某地区机台分布 | 地区名 |
+| `status` | #status | 查看服务器状态 | — |
+
+#### 创作者类
+
+| 指令 | 别名 | 说明 | 参数 |
+|---|---|---|---|
+| `创作者信息` | 我的创作者信息、谱师信息、maker、makerinfo | 查看创作者信息 | — |
+| `我的自制谱` | 我的作品、自制谱列表、mypublish | 列出自己发布的谱面 | — |
+| `生成兑换码` | 批量生成兑换码、gencode | 为自己的谱面生成兑换码 | 歌曲ID [数量] |
+| `全家桶` | 兑换码全家桶、自制谱全家桶、familycode | 一次性生成全部谱面兑换码 | — |
+
+#### 登录类
+
+| 指令 | 别名 | 说明 | 参数 |
+|---|---|---|---|
+| `登录` | 舞立方登录、qr登录 | 扫码登录（群聊可用） | — |
+| `手机号登录` | 验证码登录 | 短信验证码登录（**仅私聊**） | 手机号 |
+| `取消登录` | — | 取消进行中的登录（群聊可用） | — |
+| `#logout` | 退出登录 | 退出当前登录 | — |
+
+> 登录会话最长等待 5 分钟。`手机号登录` 需要先输入图形验证码，再输入短信码；中途发送「取消」可退出。
+
+#### 兑换
+
+发送 **15 位纯字母数字** 会被识别为兑换码并自动兑换，无需前缀。
+
+```
+/ABC123def456XYZ
+```
+
+#### 管理员指令
+
+需在插件配置的 `admins` 列表中才会生效。
+
+| 指令 | 别名 | 说明 | 参数 |
+|---|---|---|---|
+| `#update` | 更新封面 | 更新封面清单与素材 | `official` / `ranking` / `supplement` / `force` |
+| `#setToken0` | #settoken0 | 设置默认 Token | `AccessToken RefreshToken` |
+| `#load` | — | 重新读取 Token 文件 | — |
+| `#save` | — | 保存当前 Token 到文件 | — |
+| `#token` | — | 查看当前 Token 状态 | — |
+| `#token0` | — | 查看默认 Token 状态 | — |
+| `#refresh` | — | 刷新 Token | — |
+| `#clearlogin` | — | 清除登录状态 | — |
+
+`#update` 的参数含义：
+
+- `official` —— 更新官谱 ID 列表
+- `ranking` —— 拉取官方排行榜封面清单（约 53 页，耗时约 1 分钟）
+- `supplement` —— 生成缺失封面的补充表
+- `force` —— 强制重新下载全部封面
+
+不带参数时只补本地缺失的封面。
+
+#### 仅私聊指令
+
+以下指令涉及账号凭证或 Token 操作，**在群聊中发送会被拒绝**：
+
+```
+手机号登录、验证码登录、#token、#token0、#setToken0、
+#refresh、#clearlogin、#save、#load
+```
+
+扫码登录（`登录`）、取消登录、兑换码功能**在群聊中可正常使用**。
+
+> 更详细的图文说明见 <https://www.kdocs.cn/l/ccLRaUCuNMX0>。
+
 ### 🎨 效果图
 
 <br>
