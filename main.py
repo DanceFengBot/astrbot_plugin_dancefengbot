@@ -23,6 +23,18 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent / "src"))
 
+# AstrBot 的热重载（--reload）只按 ``data.plugins`` 前缀清理 sys.modules
+# （见 star_manager._purge_modules），而本插件业务层放在 src/ 下、模块名是
+# ``nonebot_plugin_dancefengbot.*``，不在该前缀内——重载后会继续命中旧模块缓存、
+# 跑的还是旧代码（实测改了 is_official 仍按旧逻辑走）。
+# 这里在导入业务层之前主动清掉，保证热重载真正加载磁盘上的新代码。
+for _mod_name in [
+    _m
+    for _m in list(sys.modules)
+    if _m == "nonebot_plugin_dancefengbot" or _m.startswith("nonebot_plugin_dancefengbot.")
+]:
+    del sys.modules[_mod_name]
+
 from astrbot.api import AstrBotConfig, star, logger  # type: ignore[import-not-found]
 from astrbot.api.util import get_astrbot_plugin_data_path  # type: ignore[import-not-found]
 from astrbot.api.event import MessageChain, AstrMessageEvent, filter  # type: ignore[import-not-found]
