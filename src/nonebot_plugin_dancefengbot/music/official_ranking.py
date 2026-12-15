@@ -211,6 +211,15 @@ async def fetch_ranking(force: bool = False) -> dict[int, str]:
     return dict(_ranking_cache)
 
 
+def is_in_ranking(music_id: int) -> bool:
+    """该 ID 是否出现在官方排行榜缓存里。
+
+    排行榜只列官谱，所以命中即可判定为官谱；``is_official()`` 用它兜底
+    白名单滞后的新曲。
+    """
+    return bool(get_cached_cover(music_id))
+
+
 __all__ = [
     "CACHE_TTL_SECONDS",
     "RANKING_CACHE_FILE",
@@ -218,4 +227,5 @@ __all__ = [
     "fetch_ranking",
     "get_cached_cover",
     "is_cache_stale",
+    "is_in_ranking",
 ]
