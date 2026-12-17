@@ -320,6 +320,7 @@ async def _resolve_cover_url(id: int) -> str:
 
     前三级都是本地/内存读，几乎零开销；后两级才发网络请求。
     """
+    from .goods import fetch_one as goods_fetch_one
     from .goods import get_cover as goods_cover
     from .official_ranking import get_cached_cover
 
@@ -334,8 +335,14 @@ async def _resolve_cover_url(id: int) -> str:
 
     # 2) 官方自制谱列表（含封面，也覆盖未上榜的官谱曲目之外的场景）
     goods_pic = goods_cover(id)
+    if not goods_pic:
+        # 批量缓存没命中（新上架 / 超出每日快照），走单曲接口按需拉一次。
+        # 单次约 2.3 KB，比全量 18 MB 快得多；官谱会返回 null，记负缓存避免重试。
+        single = await goods_fetch_one(id)
+        if single:
+            goods_pic = str(single.get("pic") or "")
     if goods_pic:
-        logger.debug(f"[歌曲封面] id={id}（{kind}）取自官方自制谱列表")
+        logger.debug(f"[歌曲封面] id={id}（{kind}）取自官方自制谱接口")
         return goods_pic
 
     # 3) GitHub 索引（含已下架旧曲）
@@ -356,10 +363,12 @@ async def _resolve_cover_url(id: int) -> str:
         return url
 
     # 4) 官方逐首接口（当前 403，官方恢复后自动生效）
-    music = await get_music(id)
-    if music.cover_url:
-        logger.debug(f"[歌曲封面] id={id}（{kind}）取自官方 GetInfo")
-        return music.cover_url
+    # 只对官谱试：自制谱走上面的单曲接口就够了，非官谱再查一次纯属浪费请求。
+    if official:
+        music = await get_music(id)
+        if music.cover_url:
+            logger.debug(f"[歌曲封面] id={id}（{kind}）取自官方 GetInfo")
+            return music.cover_url
 
     # 5) wlfmaple 兜底
     supplement = read_supplement_index().get(id, "")

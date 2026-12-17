@@ -22,6 +22,9 @@ from .goods import (
     get_name as get_goods_name,
 )
 from .goods import (
+    fetch_one as fetch_goods_one,
+)
+from .goods import (
     get_cover as get_goods_cover,
 )
 from .model import Music
@@ -52,6 +55,7 @@ __all__ = [
     "ensure_cover",
     "ensure_covers",
     "fetch_goods",
+    "fetch_goods_one",
     "fetch_official_cover_index",
     "fetch_ranking",
     "get_cached_cover",

@@ -39,6 +39,7 @@ from ..utils.http import http_get
 from ..core.logging import logger
 
 GOODS_API = "https://dancedemo.shenghuayule.com/Dance/api/Goods/GetGoodsMusic"
+GOODS_INFO_API = "https://dancedemo.shenghuayule.com/Dance/api/MusicData/GetGoodsInfo"
 _PAGE_SIZE = 1000
 _MAX_PAGES = 20
 _PAGE_INTERVAL = 0.2
@@ -51,6 +52,9 @@ CACHE_TTL_SECONDS = 24 * 3600
 _goods_cache: dict[int, dict[str, Any]] = {}
 _cache_loaded = False
 _cache_mtime: float | None = None
+
+# 单曲接口「确认不存在」的负缓存，避免同一首反复请求
+_missing_ids: set[int] = set()
 
 
 def _normalize(item: dict[str, Any]) -> tuple[int, dict[str, Any]] | None:
@@ -139,6 +143,52 @@ def get_cover(music_id: int) -> str:
     """取自制谱封面地址；没有返回空串。"""
     item = get_goods(music_id)
     return str(item.get("pic") or "") if item else ""
+
+
+async def fetch_one(music_id: int) -> dict[str, Any] | None:
+    """按需拉取单首自制谱信息（出图缺封面时用）。
+
+    走 ``MusicData/GetGoodsInfo``，单次约 2.3 KB，比全量 18 MB 快得多。
+    官谱或不存在时接口返回 ``null``，此时记入负缓存避免重复请求。
+
+    拉到后写回进程内缓存，但不落盘——落盘交给每日的全量拉取。
+    """
+    _ensure_loaded()
+
+    if music_id in _goods_cache:
+        return _goods_cache[music_id]
+    if music_id in _missing_ids:
+        return None
+
+    resp = await http_get(
+        f"{GOODS_INFO_API}?musicId={music_id}",
+        context=f"自制谱单曲(id={music_id})",
+    )
+    if resp is None or resp.status_code != 200:
+        # 网络问题不记负缓存，下次还会重试
+        return None
+
+    try:
+        data = resp.json()
+    except Exception as exc:
+        logger.debug(f"[自制谱数据] id={music_id} 单曲响应解析失败：{exc}")
+        return None
+
+    if not isinstance(data, dict):
+        # 官谱 / 不存在都返回 null
+        _missing_ids.add(music_id)
+        logger.debug(f"[自制谱数据] id={music_id} 非自制谱（接口返回 null）")
+        return None
+
+    normalized = _normalize(data)
+    if normalized is None:
+        _missing_ids.add(music_id)
+        return None
+
+    mid, item = normalized
+    _goods_cache[mid] = item
+    logger.debug(f"[自制谱数据] id={music_id} 已按需拉取：{item.get('name')!r}")
+    return item
 
 
 def get_name(music_id: int) -> str:
@@ -262,9 +312,11 @@ __all__ = [
     "CACHE_TTL_SECONDS",
     "GOODS_API",
     "GOODS_CACHE_FILE",
+    "GOODS_INFO_API",
     "all_ids",
     "cache_age_seconds",
     "fetch_goods",
+    "fetch_one",
     "get_cover",
     "get_goods",
     "get_name",
