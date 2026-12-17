@@ -63,6 +63,7 @@ from nonebot_plugin_dancefengbot.image import (
 from nonebot_plugin_dancefengbot.music import (
     OFFICIAL_IDS,
     CoverUpdateBusy,
+    fetch_goods,
     fetch_ranking,
     update_ids_from_api,
     update_official_covers,
@@ -275,14 +276,21 @@ class DanceFengBot(star.Star):
 
             # 2) 封面预取：先补一次，之后每 24 小时
             while not self._bg_stop.is_set():
-                # 2a) 官方排行榜封面（官方优先，实时覆盖新曲）
+                # 2a) 官方自制谱列表（免 token，含封面/曲名/谱师，官方优先）
+                try:
+                    goods = asyncio.run(fetch_goods())
+                    logger.info(f"[自制谱数据] 当前 {len(goods)} 首可用")
+                except Exception as exc:
+                    logger.warning(f"[自制谱数据] 刷新失败（不影响出图）：{exc}")
+
+                # 2b) 官方排行榜封面（官谱，实时覆盖新曲）
                 try:
                     ranking = asyncio.run(fetch_ranking())
                     logger.info(f"[排行榜封面] 当前 {len(ranking)} 首可用")
                 except Exception as exc:
                     logger.warning(f"[排行榜封面] 刷新失败（不影响出图）：{exc}")
 
-                # 2b) 官方曲目封面清单（补图）
+                # 2c) 官方曲目封面清单（补图）
                 try:
                     result = asyncio.run(update_official_covers())
                     logger.info(
@@ -744,6 +752,17 @@ class DanceFengBot(star.Star):
                 await event.send(_mc(f"排行榜刷新失败：{exc}"))
                 return
             await event.send(_mc(f"排行榜封面已更新：{len(ranking)} 首"))
+            return
+        if lowered in {"goods", "自制谱"}:
+            await event.send(_mc("开始拉取官方自制谱列表（约 7 页 / 18MB），请稍候…"))
+            try:
+                goods = await fetch_goods(force=True)
+            except Exception as exc:
+                logger.warning(f"[自制谱数据] 手动刷新失败：{exc}")
+                await event.send(_mc(f"自制谱列表刷新失败：{exc}"))
+                return
+            with_cover = sum(1 for v in goods.values() if v.get("pic"))
+            await event.send(_mc(f"自制谱列表已更新：{len(goods)} 首（有封面 {with_cover} 首）"))
             return
         if lowered in {"supplement", "cover-supplement", "补充表"}:
             await event.send(_mc("开始补齐缺失封面的本地补充表，请稍候…"))

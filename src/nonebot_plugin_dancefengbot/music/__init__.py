@@ -10,6 +10,20 @@ from .cover import (
     read_local_cover_index,
     save_local_cover_index,
 )
+from .goods import (
+    GOODS_CACHE_FILE,
+    get_goods,
+    fetch_goods,
+)
+from .goods import (
+    search as search_goods,
+)
+from .goods import (
+    get_name as get_goods_name,
+)
+from .goods import (
+    get_cover as get_goods_cover,
+)
 from .model import Music
 from .cover_update import (
     CoverUpdateBusy,
@@ -27,6 +41,7 @@ from .official_ranking import (
 )
 
 __all__ = [
+    "GOODS_CACHE_FILE",
     "OFFICIAL_IDS",
     "RANKING_CACHE_FILE",
     "CoverUpdateBusy",
@@ -36,10 +51,14 @@ __all__ = [
     "download_cover",
     "ensure_cover",
     "ensure_covers",
+    "fetch_goods",
     "fetch_official_cover_index",
     "fetch_ranking",
     "get_cached_cover",
     "get_cover_or_default",
+    "get_goods",
+    "get_goods_cover",
+    "get_goods_name",
     "get_music",
     "is_cache_stale",
     "is_cover_absent",
@@ -47,6 +66,7 @@ __all__ = [
     "read_local_cover_index",
     "run_scheduled_update",
     "save_local_cover_index",
+    "search_goods",
     "update_ids_from_api",
     "update_ids_from_file",
     "update_official_covers",
