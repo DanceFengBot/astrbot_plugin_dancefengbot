@@ -153,16 +153,66 @@ async def _load_cover_index(official: bool, *, force: bool = False) -> dict[int,
 
 
 async def _resolve_cover_url(id: int) -> str:
-    """按官谱 / 非官谱访问对应 JSON 集，用 id 取封面地址；找不到时退回接口地址。"""
+    """按优先级解析封面地址。
+
+    **官方优先，第三方兜底**：
+
+    1. **官方排行榜缓存** —— 免 token，实时，覆盖在榜曲目（含新曲）
+    2. **官方自制谱列表** —— 免 token，覆盖全部自制谱（含曲名）
+    3. **GitHub 索引** —— 第三方，补充已下架旧曲
+    4. **官方 GetInfo** —— 逐首查，当前 403，保留以便官方恢复后生效
+
+    前三级都是本地/内存读，几乎零开销；只有第 4 级才发网络请求。
+    """
+    from .goods import fetch_one as goods_fetch_one
+    from .goods import get_cover as goods_cover
+    from .official_ranking import get_cached_cover
+
     official = is_official(id)
     kind = "官谱" if official else "非官谱"
-    url = (await _load_cover_index(official)).get(id, "")
+
+    # 1) 官方排行榜缓存（含新曲）
+    ranking_cover = get_cached_cover(id)
+    if ranking_cover:
+        logger.debug(f"[歌曲封面] id={id}（{kind}）取自官方排行榜缓存")
+        return ranking_cover
+
+    # 2) 官方自制谱列表；批量快照没命中时走单曲接口按需拉一次
+    goods_pic = goods_cover(id)
+    if not goods_pic:
+        single = await goods_fetch_one(id)
+        if single:
+            goods_pic = str(single.get("pic") or "")
+    if goods_pic:
+        logger.debug(f"[歌曲封面] id={id}（{kind}）取自官方自制谱接口")
+        return goods_pic
+
+    # 3) GitHub 索引（含已下架旧曲）
+    # 两个索引都查，不完全依赖 is_official() 的判断——官方 ID 白名单可能滞后，
+    # 先按判定查主索引，没命中再查另一侧，成本只是一次字典查询。
+    url = ""
+    if official:
+        url = (await _load_cover_index(True)).get(id, "")
+        if not url:
+            url = (await _load_cover_index(False)).get(id, "")
+    else:
+        url = (await _load_cover_index(False)).get(id, "")
+        if not url:
+            url = (await _load_cover_index(True)).get(id, "")
     if url:
         logger.debug(f"[歌曲封面] id={id}（{kind}）从 JSON 集取到封面：{url}")
         return url
-    logger.warning(f"[歌曲封面] id={id}（{kind}）未在 JSON 集中找到封面，改用官方接口地址")
-    music = await get_music(id)
-    return music.cover_url
+
+    # 4) 官方逐首接口（当前 403，官方恢复后自动生效）
+    # 只对官谱试：自制谱走上面的单曲接口就够了，非官谱再查一次纯属浪费请求。
+    if official:
+        music = await get_music(id)
+        if music.cover_url:
+            logger.debug(f"[歌曲封面] id={id}（{kind}）取自官方 GetInfo")
+            return music.cover_url
+
+    logger.warning(f"[歌曲封面] id={id}（{kind}）未取到封面")
+    return ""
 
 
 def _get_img_path(id: int) -> Path:
