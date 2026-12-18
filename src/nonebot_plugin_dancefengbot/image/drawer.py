@@ -69,10 +69,6 @@ class ImageDrawer:
         self._color = BLACK
         self._font = None
 
-    def set_anti_aliasing(self) -> None:
-        # Pillow 文本默认抗锯齿，无需额外处理
-        return None
-
     def color(self, color) -> "ImageDrawer":
         self._color = color
         return self
@@ -136,15 +132,8 @@ class ImageDrawer:
         self.image.paste(img, (x, y), img)
         return self
 
-    def dispose(self) -> "ImageDrawer":
-        return self
-
-    def get_image_stream(self, fmt: str = "png") -> io.BytesIO:
+    def get_image_bytes(self, fmt: str = "png") -> bytes:
         bio = io.BytesIO()
         out = self.image.convert("RGB") if fmt.lower() in ("jpg", "jpeg") else self.image
         out.save(bio, format="JPEG" if fmt.lower() in ("jpg", "jpeg") else "PNG")
-        bio.seek(0)
-        return bio
-
-    def get_image_bytes(self, fmt: str = "png") -> bytes:
-        return self.get_image_stream(fmt).getvalue()
+        return bio.getvalue()

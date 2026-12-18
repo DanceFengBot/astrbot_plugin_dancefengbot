@@ -163,7 +163,7 @@ python tools/build_cover_supplements.py --ids <歌曲ID1>,<歌曲ID2>
 
 | 文件 / 目录 | 位置 | 必填 | 默认值 | 说明 |
 | --- | --- | :---: | --- | --- |
-| `ApiKeys.yml` | 配置目录 | 否 | 空密钥 | 腾讯 OCR、高德地图 Key |
+| `ApiKeys.yml` | 配置目录 | 否 | 空密钥 | 高德地图 Key |
 | `Curfew.json` | 配置目录 | 否 | 23:00–07:00 宵禁，延迟 3–4 秒 | 宵禁时段与回复延迟 |
 | `OfficialMusicIds.json` | 配置目录 | 否（推荐） | `[]` | 官谱 ID 列表，可用 `#update all` 更新 |
 | `UserTokens.json` | 配置目录 | 否（自动生成） | `{}` | 用户登录 Token，登录后自动写入 |
@@ -173,15 +173,9 @@ python tools/build_cover_supplements.py --ids <歌曲ID1>,<歌曲ID2>
 
 ### `ApiKeys.yml`
 
-用于二维码识别和「查找舞立方」机台查询，**选填**；不填写不影响机器人启动，
-只影响对应功能。
+用于「查找舞立方」机台查询，**选填**；不填写不影响机器人启动，只影响机台查询。
 
 ```yaml
-# 腾讯 OCR SDK 密钥（二维码识别等功能需要）
-tencentScannerKeys:
-  secretId: ""
-  secretKey: ""
-
 # 高德地图 Web 服务 Key（「查找机台」需要）
 gaodeMapKeys:
   apiKey: ""
@@ -189,8 +183,6 @@ gaodeMapKeys:
 
 | 字段 | 必填 | 默认值 | 说明 |
 | --- | :---: | --- | --- |
-| `tencentScannerKeys.secretId` | 否 | 空 | 腾讯云 SecretId |
-| `tencentScannerKeys.secretKey` | 否 | 空 | 腾讯云 SecretKey |
 | `gaodeMapKeys.apiKey` | 否 | 空 | 高德地图 Web 服务 Key |
 
 ### `Curfew.json`

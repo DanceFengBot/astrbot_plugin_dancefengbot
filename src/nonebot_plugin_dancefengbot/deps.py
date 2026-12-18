@@ -8,8 +8,6 @@
 
 from __future__ import annotations
 
-import asyncio
-
 from nonebot import get_driver
 from nonebot.rule import Rule
 from nonebot.matcher import Matcher
@@ -62,11 +60,6 @@ async def _is_admin(event) -> bool:
 admin_rule = Rule(_is_admin)
 
 
-async def to_thread(func, *args, **kwargs):
-    """在独立线程中运行阻塞调用，避免阻塞事件循环。"""
-    return await asyncio.to_thread(func, *args, **kwargs)
-
-
 def generated_image_segment(image_bytes: bytes, method: str, qq: str | int, ext: str = "png") -> MessageSegment:
     """把生成的图片存入缓存目录后，以源文件（本地路径）形式发送。"""
     path = save_generated_image(image_bytes, method, qq, ext)
@@ -103,5 +96,4 @@ __all__ = [
     "private_rule",
     "resolve_token",
     "save_generated_image",
-    "to_thread",
 ]

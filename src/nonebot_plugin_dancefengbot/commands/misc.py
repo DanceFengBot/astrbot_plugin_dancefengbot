@@ -37,6 +37,18 @@ machine_group = on_command("查找舞立方", aliases={"查找"}, rule=group_rul
 machine_user = on_command("查找舞立方", aliases={"查找"}, rule=private_rule, priority=5, block=True)
 
 
+def _format_machine_list(region: str, machine_list: list[Machine], limit: int | None = None) -> str:
+    """格式化机台列表文本（``limit`` 为 None 时返回全部）。"""
+    machines = machine_list if limit is None else machine_list[:limit]
+    lines = [f'"{region}"的舞立方机台列表：']
+    for m in machines:
+        show = "[⭐秀]" if m.show else ""
+        online = "🔵在线" if m.online else "🔴离线"
+        lines.append(f"店名：{show}{m.place_name} {online}")
+        lines.append(f"地址：{m.address}")
+    return "\n".join(lines) + "\n"
+
+
 @machine_group.handle()
 async def _machine_group(matcher: Matcher, args: Message = CommandArg()) -> None:
     region = args.extract_plain_text().strip()
@@ -48,12 +60,7 @@ async def _machine_group(matcher: Matcher, args: Message = CommandArg()) -> None
         logger.warning(f"[查找机台] “{region}” 未找到机台")
         await matcher.finish(f"在“{region}”似乎没有找到舞立方欸...")
 
-    text = f'"{region}"的舞立方机台列表：'
-    for i in range(min(len(machine_list), 5)):
-        m = machine_list[i]
-        show = "[⭐秀]" if m.show else ""
-        online = "🔵在线" if m.online else "🔴离线"
-        text += f"\n店名：{show}{m.place_name} {online}\n地址：{m.address}\n"
+    text = _format_machine_list(region, machine_list, 5)
     logger.debug(f"[查找机台] “{region}” 共 {len(machine_list)} 条，已返回前 5 条")
     if len(machine_list) > 5:
         await matcher.finish(text + f"⭐刷屏哒咩！私聊查询全部{len(machine_list)}条~")
@@ -71,11 +78,7 @@ async def _machine_user(matcher: Matcher, args: Message = CommandArg()) -> None:
         logger.warning(f"[查找机台] “{region}” 未找到机台")
         await matcher.finish("似乎没有找到舞立方诶...")
 
-    text = f'"{region}"的舞立方机台列表：'
-    for m in machine_list:
-        show = "[⭐秀]" if m.show else ""
-        online = "🔵在线" if m.online else "🔴离线"
-        text += f"\n店名：{show}{m.place_name} {online}\n地址：{m.address}\n"
+    text = _format_machine_list(region, machine_list)
     logger.debug(f"[查找机台] “{region}” 共 {len(machine_list)} 条，已全部返回")
     await matcher.finish(text)
 

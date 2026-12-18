@@ -39,8 +39,3 @@ def save_tokens() -> int:
         TokenBuilder.tokens_to_file(dict(user_tokens_map), USER_TOKENS_FILE)
     logger.debug(f"[Token存储] 已写入 {USER_TOKENS_FILE}，共 {len(user_tokens_map)} 条")
     return len(user_tokens_map)
-
-
-def get_token(qq: str | int) -> Token | None:
-    """按 QQ 号取 Token。"""
-    return user_tokens_map.get(str(qq))

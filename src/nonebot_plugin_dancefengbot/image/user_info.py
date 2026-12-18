@@ -51,7 +51,6 @@ class UserInfoImage:
         )
 
         drawer = ImageDrawer(bg)
-        drawer.set_anti_aliasing()
 
         drawer.draw_image(await read_image(user_info.headimg_url), 120, 150, 137, 137)
         if user_info.headimg_box_path_or_none:
@@ -106,5 +105,4 @@ class UserInfoImage:
                 "ID：" + str(user_info.user_id), 293, 170
             )
 
-        drawer.dispose()
         return drawer.get_image_bytes("png")

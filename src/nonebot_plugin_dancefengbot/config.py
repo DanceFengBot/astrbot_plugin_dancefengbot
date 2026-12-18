@@ -44,9 +44,6 @@ class Config(BaseModel):
 # NoneBot 模式下 ``SUPERUSERS`` 同样被视为管理员（见 deps.is_admin_user）。
 ADMINS: set[int] = {2587037271}
 
-# 真值写法
-_TRUE_VALUES = {"1", "true", "yes", "on"}
-
 # 配置 / 数据 / 缓存目录。
 # 具体位置由 core.paths 决定（纯 pathlib + 环境变量，不依赖 localstore）：
 #   DCF_CONFIG_DIR / DCF_DATA_DIR / DCF_CACHE_DIR，或旧变量 DCF_CONFIG_PATH，

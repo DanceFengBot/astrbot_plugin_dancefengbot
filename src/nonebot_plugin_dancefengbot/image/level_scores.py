@@ -54,5 +54,4 @@ class LevelScoresImage:
         avg1 = average(level_scores_list)
         extra = f"{level}分数列表\n战力：{avg1:.4f}\n第{pages}页，共{total_pages}页\n"
         drawer.font(info_font()).color(BLACK).draw_text(extra, 720, 160, TextEffect().set_space_height(-6))
-        drawer.dispose()
         return drawer.get_image_bytes("png")

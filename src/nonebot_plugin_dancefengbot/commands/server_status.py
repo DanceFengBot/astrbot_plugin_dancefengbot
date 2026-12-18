@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
+
 from nonebot import logger, on_command
 from nonebot.matcher import Matcher
 
-from ..deps import to_thread, admin_rule
+from ..deps import admin_rule
 from ..info.server_status import collect_status
 
 server_status = on_command(
@@ -20,7 +22,7 @@ server_status = on_command(
 @server_status.handle()
 async def _server_status(matcher: Matcher) -> None:
     logger.info("[服务器状态] 收到 #status 请求")
-    status = await to_thread(collect_status)
+    status = await asyncio.to_thread(collect_status)
     logger.debug(
         f"[服务器状态] 采集完成：CPU={status.cpu_percent} "
         f"内存={status.memory_used}/{status.memory_total} "

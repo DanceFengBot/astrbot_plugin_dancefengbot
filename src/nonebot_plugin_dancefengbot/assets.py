@@ -28,8 +28,8 @@ REPO_ZIP_URL = f"{REPO_URL}/{ARCHIVE_PATH}"
 # 依次尝试：GitHub 直连 -> 镜像（镜像前缀 + 原始地址）
 ASSET_SOURCES: tuple[tuple[str, str], ...] = (
     ("GitHub", REPO_ZIP_URL),
-    ("ghfast.top", f"https://ghfast.top/{REPO_ZIP_URL}"),
-    ("gh-proxy.com", f"https://gh-proxy.com/{REPO_ZIP_URL}"),
+    ("ghfast.top", f"https://ghfast.top/?q={REPO_ZIP_URL}"),
+    ("gh-proxy.org", f"https://gh-proxy.org/{REPO_ZIP_URL}"),
     ("ghproxy.net", f"https://ghproxy.net/{REPO_ZIP_URL}"),
 )
 
