@@ -36,9 +36,14 @@ from .assets import ensure_assets
 from .config import DATA_DIR
 from .commands import misc, login, info_ratio  # noqa: F401  # 注册命令
 from .utils.http import close_client
+from .nonebot_log import setup_file_logger
 
 # 黑名单 / 白名单：导入即加载配置文件并注册全局拦截器
 # from . import access_list as _access_list  # 需在日志初始化之后导入
+
+# 将 NoneBot 日志按日期落盘到插件数据目录下的 logs 子目录
+# （可用 DANCEFENG_LOG_DIR 覆盖）；必须在 get_driver() 之前调用
+setup_file_logger()
 
 driver = get_driver()
 

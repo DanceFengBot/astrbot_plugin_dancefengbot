@@ -10,7 +10,7 @@ import threading
 from pathlib import Path
 
 from .token import Token, TokenBuilder
-from .config import CONFIG_DIR
+from .config import DATA_DIR
 from .core.logging import logger
 
 # QQ 号（字符串） -> Token，与 Java 端 HashMap<Long, Token> 一致（键为 QQ 号）
@@ -19,7 +19,7 @@ user_tokens_map: dict[str, Token] = {}
 # 正在登录流程中的 QQ 号
 log_status: set[str] = set()
 
-USER_TOKENS_FILE: Path = CONFIG_DIR / "UserTokens.json"
+USER_TOKENS_FILE: Path = DATA_DIR / "UserTokens.json"
 
 # 定时刷新、手动 #save、停机保存可能并发写同一个文件
 _save_lock = threading.Lock()
