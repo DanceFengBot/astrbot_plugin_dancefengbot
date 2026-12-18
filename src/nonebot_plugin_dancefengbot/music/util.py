@@ -64,7 +64,21 @@ async def update_ids_from_api(path: Path | str | None = None) -> bool:
 
 
 def is_official(id: int) -> bool:
-    return id in OFFICIAL_IDS
+    """判断是否为官谱。
+
+    先查 ``OfficialMusicIds.json`` 载入的白名单；未命中时再看官方排行榜缓存。
+
+    加排行榜兜底的原因：官方 ``Music/GetMusicList`` 接口已不可用，白名单无法
+    自动扩充，新上架官谱会一直被判成自制谱，封面存进非官谱目录、难度分级也
+    会走错分支。而排行榜接口（免 token）只列官谱，新曲上架很快就能查到。
+    """
+    if id in OFFICIAL_IDS:
+        return True
+    try:
+        from .official_ranking import is_in_ranking
+    except Exception:  # 循环导入或缓存未就绪，退回白名单判断
+        return False
+    return is_in_ranking(id)
 
 
 async def get_music(id: int) -> Music:
