@@ -104,9 +104,7 @@ def setup_file_logger() -> Path | None:
         )
     except Exception as exc:  # 文件日志失败不应影响启动
         try:
-            sys.stderr.write(
-                f"[DanceFengBot] 文件日志注册失败，已跳过：{type(exc).__name__}: {exc}\n"
-            )
+            sys.stderr.write(f"[DanceFengBot] 文件日志注册失败，已跳过：{type(exc).__name__}: {exc}\n")
         except Exception:
             pass
         return None
