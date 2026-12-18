@@ -15,7 +15,7 @@ from nonebot.adapters.onebot.v11 import Bot, FriendRequestEvent
 
 from .config import Config
 
-__version__ = "2026.12.11"
+__version__ = "2026.12.18"
 
 __plugin_meta__ = PluginMetadata(
     name="舞小枫",
@@ -30,15 +30,15 @@ __plugin_meta__ = PluginMetadata(
 # 导入 curfew 即注册全局的宵禁拦截与回复延迟（对所有功能生效）
 from nonebot import logger
 
-from . import store, curfew
+from . import (
+    store,
+    curfew,
+    commands,  # noqa: F401  # 注册命令
+)
 from .deps import clear_cache
 from .assets import ensure_assets
 from .config import DATA_DIR
-from .commands import misc, login, info_ratio  # noqa: F401  # 注册命令
 from .utils.http import close_client
-
-# 黑名单 / 白名单：导入即加载配置文件并注册全局拦截器
-# from . import access_list as _access_list  # 需在日志初始化之后导入
 
 driver = get_driver()
 
@@ -169,7 +169,6 @@ async def _on_startup() -> None:
     logger.info(f"刷新加载成功！共{len(store.user_tokens_map)}条")
     # 停机期间错过 0:00 清理时，启动后补一次（仅清掉非当天的图片缓存）
     await asyncio.to_thread(clear_cache, keep_current_day=True)
-    # _start_access_list()
     logger.info(f"[宵禁] {curfew.describe()}")
     _log_startup_ready()
     _STARTED = True
@@ -217,12 +216,6 @@ friend_request = on_request(priority=1, block=False)
 @friend_request.handle()
 async def _friend_request(event: FriendRequestEvent, bot: Bot) -> None:
     # 加好友按私聊处理：只看 users 中的 QQ 号
-    # allowed, reason = _access_list.check_target(
-    #     group_id=None, user_id=event.user_id, sender_id=event.user_id
-    # )
-    # if not allowed:
-    #     logger.info(f"[加好友] 名单拦截，已忽略 QQ={event.user_id} 的好友请求：{reason}")
-    #     return
     logger.info(f"[加好友] 收到 QQ={event.user_id} 的好友请求，自动同意")
     await event.approve(bot)
     try:

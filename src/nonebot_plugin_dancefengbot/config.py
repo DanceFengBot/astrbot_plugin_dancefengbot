@@ -41,9 +41,6 @@ from nonebot_plugin_localstore import (
 # 除此之外，NoneBot 的 ``SUPERUSERS`` 配置同样会被视为管理员。
 ADMINS: set[int] = {2587037271}
 
-# 真值写法
-_TRUE_VALUES = {"1", "true", "yes", "on"}
-
 
 class Config(BaseModel):
     """插件配置项（在 ``.env`` 中使用 ``DCF_`` 前缀设置）。"""
@@ -67,8 +64,8 @@ def _legacy_config_dir() -> Path | None:
 
 # 配置 / 数据 / 缓存目录
 CONFIG_DIR: Path = (
-    _plugin_config.dcf_config_dir or _legacy_config_dir() or get_plugin_config_dir()
-).expanduser().resolve()
+    (_plugin_config.dcf_config_dir or _legacy_config_dir() or get_plugin_config_dir()).expanduser().resolve()
+)
 DATA_DIR: Path = (_plugin_config.dcf_data_dir or get_plugin_data_dir()).expanduser().resolve()
 CACHE_DIR: Path = (_plugin_config.dcf_cache_dir or get_plugin_cache_dir()).expanduser().resolve()
 
@@ -87,10 +84,6 @@ _DATA_SUBDIRS: tuple[str, ...] = (
 
 # 默认配置：仅在文件不存在时写入，已有文件绝不覆盖
 _DEFAULT_API_KEYS = """\
-# 腾讯OCR SDK密钥（二维码识别等功能需要；不填则对应功能不可用）
-tencentScannerKeys:
-  secretId: ""
-  secretKey: ""
 # 高德地图 Web 服务 Key（「查找机台」需要；不填则对应功能不可用）
 gaodeMapKeys:
   apiKey: ""
@@ -164,22 +157,15 @@ def ensure_config() -> None:
         ) from exc
 
 
-def validate_config() -> None:
-    """兼容旧入口：启动时确保目录与默认配置文件已初始化。"""
-    ensure_config()
-
-
 # 模块导入即初始化：首次运行自动创建目录与默认配置（已有文件不覆盖）
-validate_config()
+ensure_config()
 
 
 class _ApiKeys:
-    """腾讯 OCR 与高德地图 SDK 密钥，懒加载自配置目录下的 ``ApiKeys.yml``。"""
+    """高德地图 SDK 密钥，懒加载自配置目录下的 ``ApiKeys.yml``。"""
 
     def __init__(self) -> None:
         self.gaode_api_key = ""
-        self.tencent_secret_id = ""
-        self.tencent_secret_key = ""
         self._load()
 
     def _load(self) -> None:
@@ -189,10 +175,7 @@ class _ApiKeys:
             data = yaml.safe_load(yml.read_text(encoding="utf-8")) or {}
         except Exception:
             data = {}
-        tencent = data.get("tencentScannerKeys") or {}
         gaode = data.get("gaodeMapKeys") or {}
-        self.tencent_secret_id = str(tencent.get("secretId") or "")
-        self.tencent_secret_key = str(tencent.get("secretKey") or "")
         self.gaode_api_key = str(gaode.get("apiKey") or "")
 
 

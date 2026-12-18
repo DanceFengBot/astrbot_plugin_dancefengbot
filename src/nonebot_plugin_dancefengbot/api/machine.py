@@ -7,7 +7,6 @@ import urllib.parse
 
 from nonebot import logger
 
-from ..token import Token
 from ..config import api_keys
 from ..utils.http import http_get
 
@@ -82,22 +81,6 @@ class Machine:
             return []
         lng, lat = loc.split(",")
         return await Machine.get_machine_list(lng, lat)
-
-    @staticmethod
-    async def qr_login(token: Token, qr_url: str):
-        url = f"{_BASE}/api/Machine/AppLogin?qrCode={urllib.parse.quote(qr_url, safe='')}"
-        resp = await http_get(
-            url,
-            headers={"Authorization": token.bearer_token},
-            context="机台登录",
-        )
-        if resp is None:
-            logger.error("[机台登录] 请求失败")
-        elif resp.status_code != 200:
-            logger.error(f"[机台登录] 登录失败，状态码 {resp.status_code}：{resp.text[:200]}")
-        else:
-            logger.info("[机台登录] 登录成功")
-        return resp
 
     def __repr__(self) -> str:
         return f"Machine(PlaceName='{self.place_name}', Address='{self.address}', Online={self.online})"

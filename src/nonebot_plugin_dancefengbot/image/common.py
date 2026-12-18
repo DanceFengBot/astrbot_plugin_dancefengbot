@@ -123,7 +123,6 @@ async def prepare_ratio_card(token, background_name: str):
         return None, info, 0, rank
 
     drawer = ImageDrawer(bg.copy())
-    drawer.set_anti_aliasing()
     await draw_header(drawer, info, rank)
     lv_ratio = info.lv_ratio
     draw_user_info_text(drawer, info, token, lv_ratio)

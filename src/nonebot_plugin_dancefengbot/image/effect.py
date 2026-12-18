@@ -7,23 +7,10 @@ class ImageEffect:
     def __init__(self) -> None:
         self.arc_w = -1
         self.arc_h = -1
-        self.blur = -1
 
     def set_arc(self, arc: int) -> "ImageEffect":
         self.arc_w = arc
         self.arc_h = arc
-        return self
-
-    def set_arc_w(self, arc_w: int) -> "ImageEffect":
-        self.arc_w = arc_w
-        return self
-
-    def set_arc_h(self, arc_h: int) -> "ImageEffect":
-        self.arc_h = arc_h
-        return self
-
-    def set_blur(self, blur: int) -> "ImageEffect":
-        self.blur = blur
         return self
 
 

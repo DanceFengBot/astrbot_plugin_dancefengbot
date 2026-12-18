@@ -32,7 +32,7 @@ class UserRatioBest30Image:
 
         ratio_list = await LvRatioHistory.get(token)
         all_rank_list = await get_all_rank_list(token.bearer_token)
-        rank30_list = get_sub_rank_30_list(all_rank_list, True)
+        rank30_list = get_sub_rank_30_list(all_rank_list)
 
         await draw_music_grid(drawer, rank30_list, lv_ratio, dy_offset=0, max_rows=10)
 
@@ -41,5 +41,4 @@ class UserRatioBest30Image:
         logger.debug(f"[B30图] userId={token.user_id} B30={len(rank30_list)}首 平均战力={avg1:.4f}")
         extra = f"上次战力：{last}\nB-30 战力：{avg1:.4f}\n" + get_ratio_comment(lv_ratio)
         drawer.font(info_font()).color(BLACK).draw_text(extra, 720, 160, TextEffect().set_space_height(-6))
-        drawer.dispose()
         return drawer.get_image_bytes("png")

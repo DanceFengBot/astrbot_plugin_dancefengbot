@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable, Awaitable
+
 from nonebot import logger, on_command, on_fullmatch
 from nonebot.params import CommandArg
 from nonebot.matcher import Matcher
@@ -17,6 +19,7 @@ from ..image import (
     UserRatioBest30Image,
 )
 from ..ratio import get_song_records
+from ..token import Token
 from ..info.reply_item import ReplyItem
 from ..info.song_score import format_song_score
 
@@ -120,24 +123,44 @@ async def _others_info(event, matcher: Matcher, args: Message = CommandArg()) ->
 
 
 # ---------------------------------------------------------------- 战力分析
-user_ratio = on_fullmatch(("战力分析", "我的战力", "查看战力", "myrt"), priority=5, block=True)
-
-
-@user_ratio.handle()
-async def _user_ratio(event, matcher: Matcher) -> None:
+async def _send_ratio_image(
+    event,
+    matcher: Matcher,
+    generator: Callable[[Token], Awaitable[bytes | None]],
+    *,
+    request_label: str,
+    log_prefix: str,
+    cache_name: str,
+) -> None:
+    """三张战力图共用的取 Token、计时、出图与发送流程。"""
     qq = str(event.user_id)
-    logger.info(f"[战力分析] QQ={qq} 请求 B15/R15 战力图")
+    logger.info(f"[战力分析] QQ={qq} 请求 {request_label} 战力图")
     token = await resolve_token(matcher, qq)
     if token is None:
         return
     await matcher.send("小枫正在计算中,等一下下💦...")
     timer = Timer()
-    png = await UserRatioImage.generate(token)
+    png = await generator(token)
     if png is None:
-        logger.error(f"[战力分析] 生成失败，耗时 {timer}")
+        logger.error(f"[战力分析] {log_prefix}生成失败，耗时 {timer}")
         await matcher.finish("战力图生成失败，请稍后再试")
-    logger.info(f"[战力分析] 生成成功，{len(png)} 字节，耗时 {timer}")
-    await matcher.finish(generated_image_segment(png, "UserRatioImage", qq))
+    logger.info(f"[战力分析] {log_prefix}生成成功，{len(png)} 字节，耗时 {timer}")
+    await matcher.finish(generated_image_segment(png, cache_name, qq))
+
+
+user_ratio = on_fullmatch(("战力分析", "我的战力", "查看战力", "myrt"), priority=5, block=True)
+
+
+@user_ratio.handle()
+async def _user_ratio(event, matcher: Matcher) -> None:
+    await _send_ratio_image(
+        event,
+        matcher,
+        UserRatioImage.generate,
+        request_label="B15/R15",
+        log_prefix="",
+        cache_name="UserRatioImage",
+    )
 
 
 user_ratio_b30 = on_fullmatch(("战力分析b30", "myrtb30"), priority=5, block=True)
@@ -145,19 +168,14 @@ user_ratio_b30 = on_fullmatch(("战力分析b30", "myrtb30"), priority=5, block=
 
 @user_ratio_b30.handle()
 async def _user_ratio_b30(event, matcher: Matcher) -> None:
-    qq = str(event.user_id)
-    logger.info(f"[战力分析] QQ={qq} 请求 B30 战力图")
-    token = await resolve_token(matcher, qq)
-    if token is None:
-        return
-    await matcher.send("小枫正在计算中,等一下下💦...")
-    timer = Timer()
-    png = await UserRatioBest30Image.generate(token)
-    if png is None:
-        logger.error(f"[战力分析] B30 生成失败，耗时 {timer}")
-        await matcher.finish("战力图生成失败，请稍后再试")
-    logger.info(f"[战力分析] B30 生成成功，{len(png)} 字节，耗时 {timer}")
-    await matcher.finish(generated_image_segment(png, "UserRatioBest30Image", qq))
+    await _send_ratio_image(
+        event,
+        matcher,
+        UserRatioBest30Image.generate,
+        request_label="B30",
+        log_prefix="B30 ",
+        cache_name="UserRatioBest30Image",
+    )
 
 
 user_ratio_ap30 = on_fullmatch(("战力分析ap30", "myrtap30"), priority=5, block=True)
@@ -165,19 +183,14 @@ user_ratio_ap30 = on_fullmatch(("战力分析ap30", "myrtap30"), priority=5, blo
 
 @user_ratio_ap30.handle()
 async def _user_ratio_ap30(event, matcher: Matcher) -> None:
-    qq = str(event.user_id)
-    logger.info(f"[战力分析] QQ={qq} 请求 AP30 战力图")
-    token = await resolve_token(matcher, qq)
-    if token is None:
-        return
-    await matcher.send("小枫正在计算中,等一下下💦...")
-    timer = Timer()
-    png = await UserRatioAP30Image.generate(token)
-    if png is None:
-        logger.error(f"[战力分析] AP30 生成失败，耗时 {timer}")
-        await matcher.finish("战力图生成失败，请稍后再试")
-    logger.info(f"[战力分析] AP30 生成成功，{len(png)} 字节，耗时 {timer}")
-    await matcher.finish(generated_image_segment(png, "UserRatioAP30Image", qq))
+    await _send_ratio_image(
+        event,
+        matcher,
+        UserRatioAP30Image.generate,
+        request_label="AP30",
+        log_prefix="AP30 ",
+        cache_name="UserRatioAP30Image",
+    )
 
 
 # ---------------------------------------------------------------- 分数列表

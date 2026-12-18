@@ -252,22 +252,6 @@ async def http_post(
     )
 
 
-async def http_put(
-    url: str,
-    headers: dict | None = None,
-    data=None,
-    context: str = "",
-) -> httpx.Response | None:
-    """PUT 请求，失败返回 ``None``。"""
-    return await _request(
-        "PUT",
-        url,
-        context,
-        lambda: get_client().put(url, headers=headers, data=data),
-        f"{_headers_brief(headers)}；{_body_brief(data)}",
-    )
-
-
 async def fetch_url(
     url: str,
     headers: dict | None = None,
@@ -347,11 +331,3 @@ async def get_bytes_from_url(url: str) -> bytes | None:
         logger.debug("[资源下载] URL 为空，跳过下载")
         return None
     return await fetch_url(url, context="资源下载")
-
-
-async def get_text(url: str) -> str:
-    """下载 URL 资源为文本，失败返回空字符串。"""
-    data = await get_bytes_from_url(url)
-    if not data:
-        return ""
-    return data.decode("utf-8", errors="ignore")

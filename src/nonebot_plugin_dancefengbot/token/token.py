@@ -83,9 +83,6 @@ class Token:
         logger.debug(f"[Token] userId={self.user_id} 刷新成功")
         return True
 
-    def force_accessible(self) -> None:
-        self.available = True
-
     def to_dict(self) -> dict[str, Any]:
         """序列化为与原 Gson 输出一致的 JSON 结构。"""
         return {

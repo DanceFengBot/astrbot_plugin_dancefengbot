@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import time
-import asyncio
 from pathlib import Path
 from datetime import datetime
 
@@ -58,11 +57,6 @@ async def _is_admin(event) -> bool:
 
 
 admin_rule = Rule(_is_admin)
-
-
-async def to_thread(func, *args, **kwargs):
-    """在独立线程中运行阻塞调用，避免阻塞事件循环。"""
-    return await asyncio.to_thread(func, *args, **kwargs)
 
 
 class Timer:
@@ -145,7 +139,7 @@ async def resolve_token(
         logger.debug(f"[Token解析] QQ={qq} 未登录，已提示重新登录")
         await matcher.send(no_login)
         return None
-    if not await token.check_available:
+    if not await token.check_available():
         logger.warning(f"[Token解析] QQ={qq} 的 Token 已失效，已提示重新登录")
         await matcher.send(invalid)
         return None

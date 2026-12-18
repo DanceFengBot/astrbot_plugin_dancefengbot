@@ -1,23 +1,17 @@
-"""登录 / 退出登录 / 借号 / 机台登录相关命令。"""
+"""登录 / 退出登录相关命令。"""
 
 from __future__ import annotations
 
 from nonebot import logger, on_command, on_fullmatch
-from nonebot.params import Arg, CommandArg, ArgPlainText
+from nonebot.params import CommandArg, ArgPlainText
 from nonebot.matcher import Matcher
 from nonebot.adapters.onebot.v11 import Message, MessageSegment
 from nonebot.adapters.onebot.v11.event import PrivateMessageEvent
 
 from .. import store
-from ..deps import (
-    private_rule,
-    resolve_token,
-    generated_image_segment,
-)
+from ..deps import private_rule, generated_image_segment
 from ..token import TokenBuilder
 from ..utils.http import get_bytes_from_url
-from ..api.machine import Machine
-from ..utils.tencent import qr_decode_tencent
 from ..api.phone_login import PhoneLoginBuilder
 
 # ---------------------------------------------------------------- 二维码登录
@@ -143,73 +137,6 @@ async def _phone_login_sms(matcher: Matcher, sms_code: str = ArgPlainText("sms_c
         "⭐要是账号不匹配的话，重新登录就好了\n\n"
         "欢迎加入机器人的QQ群聊：908659951。"
     )
-
-
-# ---------------------------------------------------------------- 借号扫码登录
-# borrow_group = on_command("借号", rule=group_rule, priority=5, block=True)
-# borrow_user = on_command("借号", rule=private_rule, priority=5, block=True)
-
-
-# @borrow_group.handle()
-async def _borrow_group(matcher: Matcher) -> None:
-    await matcher.finish("私聊才能借号！")
-
-
-# @borrow_user.handle()
-async def _borrow_user_start(event: PrivateMessageEvent, matcher: Matcher, args: Message = CommandArg()) -> None:
-    friend_qq = args.extract_plain_text().strip()
-    if not friend_qq:
-        await matcher.finish("格式：借号 (QQ号)")
-
-    token = await resolve_token(
-        matcher,
-        friend_qq,
-        no_login="对方没有登录！这个账号借不到了诶...",
-        invalid="过期！这个账号借不到了诶...",
-    )
-    if token is None:
-        return
-
-    matcher.state["token"] = token
-    await matcher.send(MessageSegment.text("请在3分钟之内发送机台二维码图片哦！\n一定要清楚才好！"))
-
-
-# @borrow_user.got("qr")
-async def _borrow_user_qr(matcher: Matcher, msg: Message = Arg("qr")) -> None:
-    token = matcher.state["token"]
-    images = [seg for seg in msg if seg.type == "image"]
-    if len(images) != 1:
-        await matcher.finish("这个不是图片吧...重新发送“借号”吧")
-
-    img_url = images[0].data.get("url", "")
-    qr_url = await qr_decode_tencent(img_url)
-    if not qr_url:
-        await matcher.finish("没有扫出来！再试一次吧！")
-
-    resp = await Machine.qr_login(token, qr_url)
-    if resp is not None and resp.status_code == 200:
-        await matcher.finish("借号成功辣，快来出勤吧！")
-    await matcher.finish("二维码失效了，换一个试试看吧")
-
-
-# ---------------------------------------------------------------- 机台登录（弃用）
-# machine_login = on_command("机台登录", aliases={"jt"}, priority=5, block=True)
-
-
-# @machine_login.handle()
-async def _machine_login(event, matcher: Matcher, args: Message = CommandArg()) -> None:
-    link = args.extract_plain_text().strip()
-    if not link:
-        await matcher.send("请在QQ扫码后复制链接\n格式：机台登录/jt (链接)")
-    token = await resolve_token(matcher, str(event.user_id))
-    if token is None:
-        return
-    if not link:
-        return
-    resp = await Machine.qr_login(token, link)
-    if resp is not None and resp.status_code == 200:
-        await matcher.finish("登录成功辣，快来出勤吧！")
-    await matcher.finish("链接失效了，换一个试试看吧")
 
 
 # ---------------------------------------------------------------- 错别字梗

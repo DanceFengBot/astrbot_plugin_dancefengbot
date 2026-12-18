@@ -27,6 +27,9 @@ from ..api.maker import MakerInfo, PublishedMusic, generate_music_code
 # 作品列表展示时每页数量（QQ 文本消息不宜过长）
 _PAGE_SIZE = 10
 
+# 「全家桶」翻页时请求的每页作品数（与上游接口默认分页大小一致）
+_FAMILY_PAGE_SIZE = 15
+
 # 单个谱面一次最多生成的兑换码数量（与 DcNana 的上限一致）
 _MAX_CODES = 50
 
@@ -115,6 +118,12 @@ def format_family(entries: list[tuple[PublishedMusic, str]], skipped: int) -> st
     return "\n".join(lines)
 
 
+async def _ensure_private_chat(event, matcher: Matcher) -> None:
+    """兑换码属于敏感信息，群聊中直接结束处理。"""
+    if isinstance(event, GroupMessageEvent):
+        await matcher.finish(_ONLY_PRIVATE)
+
+
 async def _generate_codes(token: Token, music_id: int, count: int) -> list[str]:
     """为一个谱面连续生成 ``count`` 个兑换码（失败会自动提前停止）。"""
     codes: list[str] = []
@@ -144,7 +153,7 @@ async def _generate_family(
     charts: list[PublishedMusic] = []
     page = 1
     while len(charts) < _MAX_FAMILY:
-        result = await PublishedMusic.get_page(token, page, 15)
+        result = await PublishedMusic.get_page(token, page, _FAMILY_PAGE_SIZE)
         if result is None:
             if page == 1:
                 return None
@@ -154,9 +163,9 @@ async def _generate_family(
         if not items:
             break
         charts.extend(items)
-        if total and page * 15 >= total:
+        if total and page * _FAMILY_PAGE_SIZE >= total:
             break
-        if len(items) < 15:
+        if len(items) < _FAMILY_PAGE_SIZE:
             break
         page += 1
 
@@ -263,8 +272,7 @@ gen_code_cmd = on_command(
 
 @gen_code_cmd.handle()
 async def _gen_code(event, matcher: Matcher, args: Message = CommandArg()) -> None:
-    if isinstance(event, GroupMessageEvent):
-        await matcher.finish(_ONLY_PRIVATE)
+    await _ensure_private_chat(event, matcher)
 
     qq = str(event.user_id)
     parts = args.extract_plain_text().split()
@@ -310,8 +318,7 @@ family_cmd = on_command(
 
 @family_cmd.handle()
 async def _family(event, matcher: Matcher) -> None:
-    if isinstance(event, GroupMessageEvent):
-        await matcher.finish(_ONLY_PRIVATE)
+    await _ensure_private_chat(event, matcher)
 
     qq = str(event.user_id)
     token = await resolve_token(matcher, qq)

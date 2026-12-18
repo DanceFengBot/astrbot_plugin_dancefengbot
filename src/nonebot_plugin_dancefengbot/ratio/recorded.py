@@ -37,11 +37,5 @@ class RecordedMusicInfo:
     def acc_grade(self) -> AccGrade:
         return AccGrade.get(self.accuracy)
 
-    def is_full_combo(self) -> bool:
-        return self.miss == 0
-
-    def is_all_perfect(self) -> bool:
-        return self.accuracy == 100.0
-
     def is_official(self) -> bool:
         raise NotImplementedError

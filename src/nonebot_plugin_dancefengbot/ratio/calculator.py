@@ -85,74 +85,25 @@ def is_ratio_valid(music_info: RecordedMusicInfo) -> bool:
     return music_info.level >= 0 and music_info.is_official()
 
 
-def get_sub_rank_15_list(music_info_list: list[RankMusicInfo], ratio_valid_only: bool) -> list[RankMusicInfo]:
+def get_sub_rank_15_list(music_info_list: list[RankMusicInfo]) -> list[RankMusicInfo]:
     music_info_list.sort(key=lambda m: m.ratio, reverse=True)
-    sub: list[RankMusicInfo] = []
-    if ratio_valid_only:
-        for m in music_info_list:
-            if len(sub) >= 15:
-                break
-            if is_ratio_valid(m):
-                sub.append(m)
-    else:
-        sub = music_info_list[:15]
-    return sub
+    return [m for m in music_info_list if is_ratio_valid(m)][:15]
 
 
-def get_sub_rank_30_list(music_info_list: list[RankMusicInfo], ratio_valid_only: bool) -> list[RankMusicInfo]:
+def get_sub_rank_30_list(music_info_list: list[RankMusicInfo]) -> list[RankMusicInfo]:
     music_info_list.sort(key=lambda m: m.ratio, reverse=True)
-    sub: list[RankMusicInfo] = []
-    if ratio_valid_only:
-        for m in music_info_list:
-            if len(sub) >= 30:
-                break
-            if is_ratio_valid(m):
-                sub.append(m)
-    else:
-        sub = music_info_list[:15]  # 忠实保留原实现
-    return sub
+    return [m for m in music_info_list if is_ratio_valid(m)][:30]
 
 
 def get_sub_recent_15_list(music_info_list: list[RecentMusicInfo], official_only: bool) -> list[RecentMusicInfo]:
-    sub: list[RecentMusicInfo] = []
-    if official_only:
-        for m in music_info_list:
-            if len(sub) >= 15:
-                break
-            if is_ratio_valid(m):
-                sub.append(m)
-    else:
-        sub = music_info_list[:15]
-    return sub
+    if not official_only:
+        return music_info_list[:15]
+    return [m for m in music_info_list if is_ratio_valid(m)][:15]
 
 
-def get_sub_ap30_list(music_info_list: list[RankMusicInfo], ratio_valid_only: bool) -> list[RankMusicInfo]:
+def get_sub_ap30_list(music_info_list: list[RankMusicInfo]) -> list[RankMusicInfo]:
     music_info_list.sort(key=lambda m: m.ratio, reverse=True)
-    sub: list[RankMusicInfo] = []
-    if ratio_valid_only:
-        for m in music_info_list:
-            if len(sub) >= 30:
-                break
-            if is_ratio_valid(m) and m.accuracy == 100.0:
-                sub.append(m)
-    else:
-        for m in music_info_list[:15]:
-            if m.accuracy == 100.0:
-                sub.append(m)
-    return sub
-
-
-def get_level_scores_list(
-    music_info_list: list[RankMusicInfo], ratio_valid_only: bool, level: int
-) -> list[RankMusicInfo]:
-    valid: list[RankMusicInfo] = []
-    for m in music_info_list:
-        if m.level != level:
-            continue
-        if ratio_valid_only and not is_ratio_valid(m):
-            continue
-        valid.append(m)
-    return valid
+    return [m for m in music_info_list if is_ratio_valid(m) and m.accuracy == 100.0][:30]
 
 
 async def get_song_records(auth: str, song_id: int) -> list[RankMusicInfo] | None:
