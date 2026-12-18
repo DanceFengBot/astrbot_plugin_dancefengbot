@@ -39,6 +39,11 @@ from .deps import clear_cache
 from .assets import ensure_assets
 from .config import DATA_DIR
 from .utils.http import close_client
+from .utils.log_file import setup_file_logger
+
+# 将 NoneBot 日志按日期落盘到插件数据目录下的 logs 子目录
+# （即 <运行目录>/data/nonebot_plugin_dancefengbot/logs，可用 DANCEFENG_LOG_DIR 覆盖）
+setup_file_logger()
 
 driver = get_driver()
 

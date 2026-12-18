@@ -191,9 +191,13 @@ export DCF_SKIP_ASSETS_DOWNLOAD=1
 | `DCF_CACHE_DIR` | `<运行目录>/cache/nonebot_plugin_dancefengbot` | 覆盖图片缓存目录 |
 | `DCF_CONFIG_PATH` | 未设置 | 旧版变量，等价于 `DCF_CONFIG_DIR`（已弃用） |
 | `DCF_SKIP_ASSETS_DOWNLOAD` | 未设置 | 设为 `1` / `true` 时跳过图片/字体自动下载 |
+| `DANCEFENG_LOG_DIR` | `<数据目录>/logs` | 日志文件目录，设为 `0` / `false` / `off` 关闭文件日志 |
 
 日志统一使用 NoneBot 的 `logger`，级别由 NoneBot 的 `LOG_LEVEL` 等配置控制，
-插件不会再自行添加日志文件或修改日志输出。
+控制台输出保持 NoneBot 默认行为。插件会在 NoneBot 的 loguru logger 上追加一个文件 sink，
+把日志按日期写入 **`<运行目录>/data/nonebot_plugin_dancefengbot/logs/YYYY-MM-DD.log`**
+（UTF-8 编码，每天 0 点轮转，自动清理 30 天前的旧日志）；可用环境变量 `DANCEFENG_LOG_DIR`
+指定其它目录，设为 `0` / `false` / `off` 可关闭文件日志。
 
 ### NoneBot 配置
 
