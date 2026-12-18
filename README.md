@@ -84,14 +84,15 @@
 
 ## ⚙️ 配置
 
-插件遵循 NoneBot 插件规范，目录由
-[`nonebot-plugin-localstore`](https://github.com/nonebot/plugin-localstore) 统一管理：
+插件遵循 NoneBot 插件规范（[数据存储](https://nonebot.dev/docs/best-practice/data-storing)），目录由
+[`nonebot-plugin-localstore`](https://github.com/nonebot/plugin-localstore) 统一管理，并默认采用
+`LOCALSTORE_USE_CWD=true` 的运行目录模式（不再放到 Windows 的 `%APPDATA%` 等用户目录）：
 
-- **配置目录**：配置文件（默认位于系统用户目录，可用 `DCF_CONFIG_DIR` 覆盖）；
-- **数据目录**：`Images/`、`Fonts/` 等素材（可用 `DCF_DATA_DIR` 覆盖）；
-- **缓存目录**：消息中发送的临时图片（可用 `DCF_CACHE_DIR` 覆盖），每天 0:00 自动清理；
+- **配置目录**：`<bot 运行目录>/config/nonebot_plugin_dancefengbot/`（可用 `DCF_CONFIG_DIR` 覆盖）；
+- **数据目录**：`<bot 运行目录>/data/nonebot_plugin_dancefengbot/`，存放 `Images/`、`Fonts/` 等素材（可用 `DCF_DATA_DIR` 覆盖）；
+- **缓存目录**：`<bot 运行目录>/cache/nonebot_plugin_dancefengbot/`，存放消息中发送的临时图片（可用 `DCF_CACHE_DIR` 覆盖），每天 0:00 自动清理；
 - 首次运行会自动创建目录、默认配置文件和说明文件，**已经存在的文件不会被覆盖**；
-- 设置 `LOCALSTORE_USE_CWD=true` 可让 localstore 把目录放到项目目录下。
+- 如果显式配置了 `LOCALSTORE_USE_CWD=false` 或 `LOCALSTORE_CONFIG_DIR` / `LOCALSTORE_DATA_DIR` / `LOCALSTORE_CACHE_DIR` 等 localstore 选项，则以你的配置为准。
 
 ### 配置文件一览
 
@@ -185,9 +186,9 @@ export DCF_SKIP_ASSETS_DOWNLOAD=1
 
 | 变量 | 默认值 | 说明 |
 | --- | --- | --- |
-| `DCF_CONFIG_DIR` | localstore 配置目录 | 覆盖配置文件目录 |
-| `DCF_DATA_DIR` | localstore 数据目录 | 覆盖图片/字体数据目录 |
-| `DCF_CACHE_DIR` | localstore 缓存目录 | 覆盖图片缓存目录 |
+| `DCF_CONFIG_DIR` | `<运行目录>/config/nonebot_plugin_dancefengbot` | 覆盖配置文件目录 |
+| `DCF_DATA_DIR` | `<运行目录>/data/nonebot_plugin_dancefengbot` | 覆盖图片/字体数据目录 |
+| `DCF_CACHE_DIR` | `<运行目录>/cache/nonebot_plugin_dancefengbot` | 覆盖图片缓存目录 |
 | `DCF_CONFIG_PATH` | 未设置 | 旧版变量，等价于 `DCF_CONFIG_DIR`（已弃用） |
 | `DCF_SKIP_ASSETS_DOWNLOAD` | 未设置 | 设为 `1` / `true` 时跳过图片/字体自动下载 |
 

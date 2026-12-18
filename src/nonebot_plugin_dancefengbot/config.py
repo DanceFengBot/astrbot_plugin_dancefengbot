@@ -1,12 +1,19 @@
 """插件配置与目录解析。
 
-配置遵循 NoneBot 插件规范：
+配置遵循 NoneBot 插件规范
+（https://nonebot.dev/docs/best-practice/data-storing）：
 
 * 可通过 ``.env`` 设置的插件选项使用 :func:`nonebot.get_plugin_config` 读取；
 * 配置文件目录、数据目录与缓存目录使用
   `nonebot-plugin-localstore <https://github.com/nonebot/plugin-localstore>`_
   提供的 ``get_plugin_config_dir`` / ``get_plugin_data_dir`` /
-  ``get_plugin_cache_dir`` 获取（默认位于系统用户目录，而不是当前工作目录）。
+  ``get_plugin_cache_dir`` 获取；
+* 默认采用 localstore 文档中的 ``LOCALSTORE_USE_CWD=true`` 模式，把目录放在
+  **bot 运行目录**下，而不是 Windows 的 ``%APPDATA%`` 等用户目录：
+
+  - 配置目录：``<运行目录>/config/<plugin_id>``
+  - 数据目录：``<运行目录>/data/<plugin_id>``
+  - 缓存目录：``<运行目录>/cache/<plugin_id>``
 
 目录用途：
 
@@ -15,8 +22,9 @@
 * 数据目录：``Images/``、``Fonts/`` 等图片与字体素材；
 * 缓存目录：消息中发送的临时图片（由定时任务每天清理）。
 
-如需保持旧版 ``DcConfig`` 目录的位置，可在 ``.env`` 中设置
-``DCF_CONFIG_DIR``（以及可选的 ``DCF_DATA_DIR`` / ``DCF_CACHE_DIR``）。
+如果用户显式配置了 ``LOCALSTORE_USE_CWD`` / ``LOCALSTORE_*_DIR`` /
+``LOCALSTORE_PLUGIN_*_DIR``，则以用户配置为准；也可以用 ``DCF_CONFIG_DIR``
+（以及 ``DCF_DATA_DIR`` / ``DCF_CACHE_DIR``）单独覆盖本插件的目录。
 """
 
 from __future__ import annotations
@@ -24,10 +32,45 @@ from __future__ import annotations
 import os
 import json
 from pathlib import Path
+from collections.abc import Callable
 
 import yaml
-from nonebot import logger, require, get_plugin_config
+from nonebot import logger, require, get_driver, get_plugin_config
 from pydantic import BaseModel
+
+_PLUGIN_ID = "nonebot_plugin_dancefengbot"
+
+
+def _driver_option(name: str):
+    """读取 localstore 相关配置项：环境变量优先，其次 NoneBot 全局配置。"""
+    env_value = os.environ.get(name.upper())
+    if env_value is not None:
+        return env_value
+    return getattr(get_driver().config, name, None)
+
+
+# 判断用户是否显式配置过 localstore（环境变量 / .env）
+_USER_CONFIGURED_LOCALSTORE = any(
+    _driver_option(name) is not None
+    for name in (
+        "localstore_use_cwd",
+        "localstore_config_dir",
+        "localstore_data_dir",
+        "localstore_cache_dir",
+    )
+) or any(
+    bool(getattr(get_driver().config, name, None))
+    for name in (
+        "localstore_plugin_config_dir",
+        "localstore_plugin_data_dir",
+        "localstore_plugin_cache_dir",
+    )
+)
+
+if not _USER_CONFIGURED_LOCALSTORE and "LOCALSTORE_USE_CWD" not in os.environ:
+    # 必须在 localstore 首次导入前设置，才会影响它的目录解析。
+    # 默认让 localstore 使用运行目录：<cwd>/config、<cwd>/data、<cwd>/cache
+    os.environ["LOCALSTORE_USE_CWD"] = "true"
 
 require("nonebot_plugin_localstore")
 
@@ -62,12 +105,31 @@ def _legacy_config_dir() -> Path | None:
     return Path(value).expanduser()
 
 
-# 配置 / 数据 / 缓存目录
-CONFIG_DIR: Path = (
-    (_plugin_config.dcf_config_dir or _legacy_config_dir() or get_plugin_config_dir()).expanduser().resolve()
+def _resolve_dir(override: Path | None, getter: Callable[[], Path], kind: str) -> Path:
+    """解析插件目录：显式覆盖 > 用户配置的 localstore > 运行目录（默认）。
+
+    默认与 localstore 的 ``LOCALSTORE_USE_CWD=true`` 模式一致：
+    ``<cwd>/<kind>/<plugin_id>``。若 localstore 在本插件之前已被其它插件以
+    “用户目录”模式导入（环境变量设置得太晚），这里直接回退到运行目录布局。
+    """
+    if override is not None:
+        return override.expanduser().resolve()
+    path = getter().expanduser().resolve()
+    if _USER_CONFIGURED_LOCALSTORE:
+        return path
+    expected = (Path.cwd() / kind / _PLUGIN_ID).resolve()
+    if path != expected:
+        path = expected
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+# 配置 / 数据 / 缓存目录（默认位于 bot 运行目录下）
+CONFIG_DIR: Path = _resolve_dir(
+    _plugin_config.dcf_config_dir or _legacy_config_dir(), get_plugin_config_dir, "config"
 )
-DATA_DIR: Path = (_plugin_config.dcf_data_dir or get_plugin_data_dir()).expanduser().resolve()
-CACHE_DIR: Path = (_plugin_config.dcf_cache_dir or get_plugin_cache_dir()).expanduser().resolve()
+DATA_DIR: Path = _resolve_dir(_plugin_config.dcf_data_dir, get_plugin_data_dir, "data")
+CACHE_DIR: Path = _resolve_dir(_plugin_config.dcf_cache_dir, get_plugin_cache_dir, "cache")
 
 # 数据目录下的素材子目录（首次运行自动创建）
 _DATA_SUBDIRS: tuple[str, ...] = (
