@@ -4,6 +4,7 @@ from .user_info import UserInfoImage
 from .user_ratio import UserRatioImage
 from .level_scores import LevelScoresImage
 from .user_ratio_b30 import UserRatioBest30Image
+from .user_ratio_r30 import UserRatioRecent30Image
 from .user_ratio_ap30 import UserRatioAP30Image
 
 __all__ = [
@@ -12,4 +13,5 @@ __all__ = [
     "UserRatioAP30Image",
     "UserRatioBest30Image",
     "UserRatioImage",
+    "UserRatioRecent30Image",
 ]

@@ -59,6 +59,7 @@ from nonebot_plugin_dancefengbot.image import (
     LevelScoresImage,
     UserRatioAP30Image,
     UserRatioBest30Image,
+    UserRatioRecent30Image,
 )
 from nonebot_plugin_dancefengbot.music import (
     OFFICIAL_IDS,
@@ -151,6 +152,8 @@ ALIASES = {
     "myrtb30": "b30",
     "战力分析ap30": "ap30",
     "myrtap30": "ap30",
+    "战力分析r30": "r30",
+    "myrtr30": "r30",
     "看看你的": "看看你的",
     "康康你的": "看看你的",
     "查找": "机台",
@@ -432,7 +435,7 @@ class DanceFengBot(star.Star):
         if command == "help":
             await event.send(
                 _mc(
-                    "舞小枫：登录、个人信息、看看你的、战力分析、战力分析b30、战力分析ap30、"
+                    "舞小枫：登录、个人信息、看看你的、战力分析、战力分析b30、战力分析ap30、战力分析r30、"
                     "分数列表、歌曲成绩、查找舞立方、我的创作者信息、我的自制谱、"
                     "生成兑换码、兑换码全家桶、更新封面"
                 )
@@ -550,7 +553,7 @@ class DanceFengBot(star.Star):
             await event.send(_mc("兑换成功！" if ok else "兑换码无效或请求失败"))
             return
 
-        if command not in {"info", "ratio", "b30", "ap30", "分数列表", "歌曲成绩", "看看你的", "myri"}:
+        if command not in {"info", "ratio", "b30", "ap30", "r30", "分数列表", "歌曲成绩", "看看你的", "myri"}:
             return
 
         token = await self._token(event)
@@ -559,8 +562,13 @@ class DanceFengBot(star.Star):
 
         if command == "info":
             await self._image(event, await UserInfoImage.generate(token, token.user_id), "UserInfoImage")
-        elif command in {"ratio", "b30", "ap30"}:
-            cls = {"ratio": UserRatioImage, "b30": UserRatioBest30Image, "ap30": UserRatioAP30Image}[command]
+        elif command in {"ratio", "b30", "ap30", "r30"}:
+            cls = {
+                "ratio": UserRatioImage,
+                "b30": UserRatioBest30Image,
+                "ap30": UserRatioAP30Image,
+                "r30": UserRatioRecent30Image,
+            }[command]
             await self._image(event, await cls.generate(token), cls.__name__)
         elif command == "分数列表":
             parts = args.split()
