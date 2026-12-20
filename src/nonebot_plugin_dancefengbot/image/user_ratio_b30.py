@@ -1,5 +1,3 @@
-"""战力分析（B30）图，对应 Java 端 ``com.DanceCube.image.UserRatioBest30Image``。"""
-
 from __future__ import annotations
 
 from nonebot import logger

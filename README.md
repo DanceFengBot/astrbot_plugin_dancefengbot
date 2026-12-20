@@ -156,18 +156,23 @@ gaodeMapKeys:
 
 ### 图片与字体素材
 
-首次运行检测到关键素材缺失时，会自动下载
+首次运行检测到素材缺失时，会自动下载
 [`DanceFengBot/dfb-miscellaneous`](https://github.com/DanceFengBot/dfb-miscellaneous)
 的 ZIP：
 
 1. 先尝试 GitHub 直连；
-2. 失败后依次尝试 `ghfast.top`、`gh-proxy.com`、`ghproxy.net` 镜像；
-3. 只解压 `Fonts/`、`Images/`，不覆盖已有文件；
-4. 素材约 80 MB，日志每 10 MB 输出一次下载进度。
+2. 失败后依次尝试 `ghfast.top`、`gh-proxy.org`、`gh-proxy.com`、`ghproxy.net` 镜像；
+3. 只解压 `Fonts/`、`Images/` 到数据目录，跳过越界/非法条目，不覆盖已有非空文件；
+   本地零字节文件视为上次中断的残留，会用压缩包内的版本自动修复；
+4. 素材约 80 MB，日志每 10 MB 输出一次下载进度，解压采用临时文件 + 原子替换，
+   单个文件失败不影响其余素材；
+5. 下载完成后按内置清单校验 49 个素材文件（`Fonts/` 下 6 个字体、`Images/` 下
+   43 个图片/字体素材）是否齐全且非空，缺失或为空时继续尝试下一个源。
 
 全部下载源失败时，日志会输出每个源的具体错误，并在数据目录生成
-`ASSETS_DOWNLOAD_FAILED.txt`，其中包含手动下载步骤；机器人仍可启动，
-文字功能可用，图片功能暂不可用。
+`ASSETS_DOWNLOAD_FAILED.txt`，其中只列出**当前仍缺失**的素材和手动下载步骤；
+机器人仍可启动，文字功能可用，图片功能暂不可用。之后某次启动素材校验通过时，
+这份失败说明和残留的 `.assets-download-*.zip` 临时包会被自动清理。
 
 如果不希望自动下载，可设置：
 

@@ -1,5 +1,3 @@
-"""战力分析（B15/R15）图，对应 Java 端 ``com.DanceCube.image.UserRatioImage``。"""
-
 from __future__ import annotations
 
 from nonebot import logger
