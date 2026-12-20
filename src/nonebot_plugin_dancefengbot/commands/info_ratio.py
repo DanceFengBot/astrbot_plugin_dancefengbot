@@ -22,6 +22,7 @@ from ..ratio import get_song_records
 from ..token import Token
 from ..info.reply_item import ReplyItem
 from ..info.song_score import format_song_score
+from ..image.user_ratio_r30 import UserRatioRecent30Image
 
 # ---------------------------------------------------------------- 个人信息
 user_info = on_fullmatch(
@@ -192,6 +193,20 @@ async def _user_ratio_ap30(event, matcher: Matcher) -> None:
         cache_name="UserRatioAP30Image",
     )
 
+
+user_ratio_r30 = on_fullmatch(("战力分析r30", "myrtr30"), priority=5, block=True)
+
+
+@user_ratio_r30.handle()
+async def _user_ratio_r30(event, matcher: Matcher) -> None:
+    await _send_ratio_image(
+        event,
+        matcher,
+        UserRatioRecent30Image.generate,
+        request_label="R30",
+        log_prefix="R30 ",
+        cache_name="UserRatioRecent30Image",
+    )
 
 # ---------------------------------------------------------------- 分数列表
 level_scores = on_command("分数列表", priority=5, block=True)
