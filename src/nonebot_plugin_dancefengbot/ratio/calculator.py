@@ -100,6 +100,12 @@ def get_sub_recent_15_list(music_info_list: list[RecentMusicInfo], official_only
     return [m for m in music_info_list if is_ratio_valid(m)][:15]
 
 
+def get_sub_recent_30_list(music_info_list: list[RecentMusicInfo], official_only: bool) -> list[RecentMusicInfo]:
+    if not official_only:
+        return music_info_list[:30]
+    return [m for m in music_info_list if is_ratio_valid(m)][:30]
+
+
 def get_sub_ap30_list(music_info_list: list[RankMusicInfo]) -> list[RankMusicInfo]:
     music_info_list.sort(key=lambda m: m.ratio, reverse=True)
     return [m for m in music_info_list if is_ratio_valid(m) and m.accuracy == 100.0][:30]
