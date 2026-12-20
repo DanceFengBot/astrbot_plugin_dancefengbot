@@ -1249,7 +1249,7 @@ wheels = [
 
 [[package]]
 name = "nonebot-plugin-dancefengbot"
-version = "2026.12.20"
+version = "2026.12.20.1"
 source = { editable = "." }
 dependencies = [
     { name = "httpx" },
