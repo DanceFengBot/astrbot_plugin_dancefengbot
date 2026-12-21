@@ -24,8 +24,8 @@ log_status: set[str] = set()
 USER_TOKENS_FILE: Path = DATA_DIR / "UserTokens.json"
 
 # QQ 号 -> 最近一次登录成功的手机号。
-# 只用于「下次免参数复用」：号码本身属于个人数据，只落运行数据目录、不进 Git，
-# 日志与消息里一律打码（见 api/phone_login._mask_phone）。
+# 只用于「下次免参数复用」：号码本身属于个人数据，只落运行数据目录、不进 Git；
+# **日志里一律不出现号码**（连掩码形式也不留，见 utils/http._SENSITIVE_QUERY_KEYS）。
 phone_bindings: dict[str, str] = {}
 
 PHONE_BINDINGS_FILE: Path = DATA_DIR / "PhoneBindings.json"

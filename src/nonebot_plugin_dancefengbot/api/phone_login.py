@@ -13,6 +13,7 @@
 
 from __future__ import annotations
 
+import re
 import time
 import base64
 import asyncio
@@ -23,13 +24,9 @@ from ..core.logging import logger
 
 _BASE = "https://dancedemo.shenghuayule.com/Dance"
 
-
-def _mask_phone(phone: str) -> str:
-    """日志里只留首尾，避免把手机号写进日志。"""
-    phone = str(phone or "")
-    if len(phone) <= 5:
-        return "***"
-    return f"{phone[:3]}****{phone[-2:]}"
+# 图形码固定是 5 位小写十六进制（0-9a-f）。不符合的直接判废、重取一张，
+# 避免把明显识别错的结果拿去请求，白烧一次服务端配额。
+_GRAPH_CODE_RE = re.compile(r"[0-9a-f]{5}")
 
 
 class PhoneLoginBuilder:
@@ -38,14 +35,13 @@ class PhoneLoginBuilder:
 
     async def get_graph_code(self) -> bytes | None:
         """获取图形验证码图片（实际是 GIF），返回原始字节。"""
-        masked = _mask_phone(self.phone_number)
-        logger.debug(f"[手机号登录] 获取图形验证码：phone={masked}")
+        logger.debug("[手机号登录] 获取图形验证码")
         resp = await http_get(
             f"{_BASE}/api/Common/GetGraphCode?phone={self.phone_number}",
             context="手机号登录-图形验证码",
         )
         if resp is None:
-            logger.error(f"[手机号登录] 图形验证码请求失败：phone={masked}")
+            logger.error("[手机号登录] 图形验证码请求失败")
             return None
         if resp.status_code != 200:
             logger.error(f"[手机号登录] 图形验证码状态码 {resp.status_code}：{resp.text[:200]}")
@@ -61,19 +57,18 @@ class PhoneLoginBuilder:
 
     async def get_sms_code(self, graph_code: str) -> bool:
         """提交图形验证码；通过时服务端下发短信并返回 200。"""
-        masked = _mask_phone(self.phone_number)
-        logger.debug(f"[手机号登录] 提交图形验证码：phone={masked}，code={graph_code}")
+        logger.debug("[手机号登录] 提交图形验证码")
         resp = await http_get(
             f"{_BASE}/api/Common/GetSMSCode?phone={self.phone_number}&graphCode={graph_code}",
             context="手机号登录-短信验证码",
         )
         if resp is None:
-            logger.error(f"[手机号登录] 短信验证码请求失败：phone={masked}")
+            logger.error("[手机号登录] 短信验证码请求失败")
             return False
         if resp.status_code != 200:
             logger.info(f"[手机号登录] 图形验证码未通过（{resp.status_code}）：{resp.text[:120]}")
             return False
-        logger.info(f"[手机号登录] 短信验证码已发送：phone={masked}")
+        logger.info("[手机号登录] 短信验证码已发送")
         return True
 
     async def solve_graph_code(self, attempts: int = 3) -> tuple[bool, bytes | None]:
@@ -89,7 +84,6 @@ class PhoneLoginBuilder:
         """
         from .captcha_ocr import recognize
 
-        masked = _mask_phone(self.phone_number)
         last_image: bytes | None = None
         for index in range(max(1, attempts)):
             image = await self.get_graph_code()
@@ -100,17 +94,19 @@ class PhoneLoginBuilder:
             if not text:
                 logger.debug(f"[手机号登录] 第 {index + 1} 次 OCR 无结果")
                 continue
+            if not _GRAPH_CODE_RE.fullmatch(text):
+                logger.debug(f"[手机号登录] 第 {index + 1} 次 OCR 结果不是 5 位十六进制，跳过：{text}")
+                continue
             if await self.get_sms_code(text):
-                logger.info(f"[手机号登录] 第 {index + 1} 次 OCR 通过：{text}（phone={masked}）")
+                logger.info(f"[手机号登录] 第 {index + 1} 次 OCR 通过")
                 return True, None
             logger.debug(f"[手机号登录] 第 {index + 1} 次 OCR 未通过：{text}")
-        logger.info(f"[手机号登录] 自动识别 {attempts} 次未通过，转人工：phone={masked}")
+        logger.info(f"[手机号登录] 自动识别 {attempts} 次未通过，转人工")
         return False, last_image
 
     async def login(self, sms_code: str) -> Token | None:
         """手机号登录，返回 Token。"""
-        masked = _mask_phone(self.phone_number)
-        logger.debug(f"[手机号登录] 使用短信验证码登录：phone={masked}")
+        logger.debug("[手机号登录] 使用短信验证码登录")
         resp = await http_post(
             f"{_BASE}/token",
             headers={"content-type": "application/x-www-form-urlencoded"},
@@ -123,7 +119,7 @@ class PhoneLoginBuilder:
             context="手机号登录-换取Token",
         )
         if resp is None:
-            logger.error(f"[手机号登录] 登录请求失败：phone={masked}")
+            logger.error("[手机号登录] 登录请求失败")
             return None
         if resp.status_code != 200:
             logger.error(f"[手机号登录] 登录失败，状态码 {resp.status_code}：{resp.text[:200]}")

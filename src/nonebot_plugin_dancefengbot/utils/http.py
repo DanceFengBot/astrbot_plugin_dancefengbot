@@ -46,6 +46,10 @@ _SENSITIVE_QUERY_KEYS: frozenset[str] = frozenset(
         "refresh_token",
         "client_secret",
         "client_id",
+        # 手机号与验证码：日志里连掩码后的号码都不留，直接整体替换
+        "phone",
+        "graphcode",
+        "smscode",
         "token",
         "key",
         "secret",

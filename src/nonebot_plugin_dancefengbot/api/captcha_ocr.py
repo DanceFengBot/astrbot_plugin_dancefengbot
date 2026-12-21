@@ -61,4 +61,5 @@ def recognize(image: bytes) -> str:
     cleaned = "".join(ch for ch in text if ch.isalnum())
     if cleaned != text.strip():
         logger.debug(f"[图形验证码] 原始识别结果已清洗：{text!r} -> {cleaned!r}")
-    return cleaned
+    # 舞立方的码固定是小写十六进制（5 位），统一转小写便于后续按格式过滤
+    return cleaned.lower()
