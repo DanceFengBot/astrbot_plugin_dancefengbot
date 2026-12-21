@@ -124,6 +124,8 @@ PRIVATE_ONLY_COMMANDS = frozenset(
     {
         "手机号登录",
         "验证码登录",
+        "图形验证码",
+        "短信验证码",
         "#token",
         "#token0",
         "#setToken0",  # 别名表会统一成 #settoken0，两个键都留一份
@@ -224,8 +226,10 @@ class DanceFengBot(star.Star):
         self._login_cancelled: set[str] = set()
         # 每个用户一个取消信号；_wait_login_cancel 等它，取消时 set()
         self._login_cancel_events: dict[str, asyncio.Event] = {}
-        # 手机号登录等待中的输入 future：{uid: Future}
-        self._pending_input: dict[str, asyncio.Future] = {}
+        # 手机号登录的中间状态：{uid: {builder, phone, stage, ts}}
+        # 不再用「等用户下一条消息」，改成 /图形验证码、/短信验证码 两条独立指令，
+        # 这样流程中断后可以凭指令重试，也不会把期间发的其它指令吞掉。
+        self._phone_state: dict[str, dict] = {}
         self._bg_stop = threading.Event()
         self._start_background_tasks()
 
@@ -393,19 +397,9 @@ class DanceFengBot(star.Star):
 
         # 登录状态按发送者 id 索引，跨平台实例也能取消（见 __init__ 注释）。
         uid = str(event.get_sender_id() or "")
-        if uid and uid in self._login_busy:
-            if command in {"取消登录", "取消"}:
-                self._signal_login_cancel(uid)
-                await event.send(_mc("已请求取消当前登录"))
-                return
-            # 手机号登录在等输入：把这条文本投递给它，然后结束本轮回调，
-            # 注意**不能**再走命令分发，否则验证码会被当成未知指令。
-            pending = self._pending_input.get(uid)
-            if pending is not None and not pending.done():
-                pending.set_result((event.message_str or "").strip())
-                return
-        elif command == "取消登录":
-            await event.send(_mc("当前没有进行中的登录"))
+        if uid and uid in self._login_busy and command in {"取消登录", "取消"}:
+            self._signal_login_cancel(uid)
+            await event.send(_mc("已请求取消当前登录"))
             return
 
         # 只有 Token / 手机号类命令要求私聊；扫码登录与兑换码在群里照常可用。
@@ -437,7 +431,8 @@ class DanceFengBot(star.Star):
                 _mc(
                     "舞小枫：登录、个人信息、看看你的、战力分析、战力分析b30、战力分析ap30、战力分析r30、"
                     "分数列表、歌曲成绩、查找舞立方、我的创作者信息、我的自制谱、"
-                    "生成兑换码、兑换码全家桶、更新封面"
+                    "生成兑换码、兑换码全家桶、更新封面\n"
+                    "手机号登录顺带补一步：图形验证码 / 短信验证码"
                 )
             )
             return
@@ -453,8 +448,19 @@ class DanceFengBot(star.Star):
             await self._phone_login(event, args)
             return
 
+        if command == "图形验证码":
+            await self._graph_login_code(event, args)
+            return
+
+        if command == "短信验证码":
+            await self._sms_login_code(event, args)
+            return
+
         if command == "取消登录":
-            # dispatch 已处理过进行中的登录；走到这里说明没有登录在进行
+            # 扫码登录的取消在 dispatch 里处理；这里只管手机号登录的状态机
+            if self._phone_state.pop(str(event.get_sender_id() or ""), None) is not None:
+                await event.send(_mc("手机号登录已取消"))
+                return
             await event.send(_mc("当前没有进行中的登录"))
             return
 
@@ -672,74 +678,108 @@ class DanceFengBot(star.Star):
         await event.wait()
 
     # ------------------------------------------------------------ 手机号登录
+    # 三个指令串起来：手机号登录 → （可选）图形验证码 → 短信验证码。
+    # 图形码能 OCR 自动过就不打扰用户；过不了才发图让人看。
+    _PHONE_STATE_TTL = 300
+
+    def _phone_state_get(self, uid: str) -> dict | None:
+        """取未过期的手机号登录状态，过期自动清掉。"""
+        state = self._phone_state.get(uid)
+        if state is None:
+            return None
+        if time.time() - state["ts"] > self._PHONE_STATE_TTL:
+            self._phone_state.pop(uid, None)
+            return None
+        return state
+
+    async def _send_graph_image(self, event: AstrMessageEvent, image: bytes) -> None:
+        path = save_generated_image(image, "LoginGraphCode", event.get_sender_id(), ext="gif")
+        await event.send(
+            MessageChain()
+            .message("自动识别没通过，麻烦你帮我看一下这张图：\n发「图形验证码 xxxx」；要退出就发「取消登录」")
+            .file_image(str(path))
+        )
+
     async def _phone_login(self, event: AstrMessageEvent, phone: str) -> None:
-        phone = phone.strip()
+        phone = (phone or "").strip()
         if not phone.isdigit() or len(phone) < 7:
             await event.send(_mc("格式：手机号登录 (手机号)"))
             return
-        session_id = str(event.get_sender_id() or "")
-        if not session_id:
+        sid = str(event.get_sender_id() or "")
+        if not sid:
             await event.send(_mc("无法识别发起登录的用户，请换个方式重试"))
             return
-        if session_id in self._login_busy:
-            await event.send(_mc("该会话已有登录流程进行中"))
+        if self._phone_state_get(sid) is not None:
+            await event.send(_mc("已经有一个手机号登录在等你输入了；发「取消登录」可以退掉重来"))
             return
-        self._login_busy.add(session_id)
-        try:
-            builder = PhoneLoginBuilder(phone)
-            graph = await builder.get_graph_code()
-            if not graph:
-                await event.send(_mc("图形验证码获取失败，请检查手机号"))
-                return
-            graph_path = save_generated_image(graph, "LoginGraphCode", event.get_sender_id())
-            await event.send(MessageChain().message("请识别图片验证码，发送“取消”退出：").file_image(str(graph_path)))
 
-            graph_code = await self._wait_text(session_id, 180)
-            if graph_code is None or graph_code == "取消":
-                await event.send(_mc("手机号登录已取消或超时"))
-                return
-            if not re.fullmatch(r"[0-9A-Za-z]{3,10}", graph_code):
-                await event.send(_mc("图形验证码格式不对，请重新发送“手机号登录”"))
-                return
-            if not await builder.get_sms_code(graph_code):
-                await event.send(_mc("图形验证码错误或短信发送失败，请重新发起手机号登录"))
-                return
-            await event.send(_mc("短信验证码已发送，请输入短信码；发送“取消”退出。"))
+        builder = PhoneLoginBuilder(phone)
+        state = {"builder": builder, "phone": phone, "stage": "graph", "ts": time.time()}
+        self._phone_state[sid] = state
 
-            sms_code = await self._wait_text(session_id, 180)
-            if sms_code is None or sms_code == "取消":
-                await event.send(_mc("手机号登录已取消或超时"))
-                return
-            if not re.fullmatch(r"\d{4,8}", sms_code):
-                await event.send(_mc("短信验证码格式不对，请重新发送“手机号登录”"))
-                return
-            token = await builder.login(sms_code)
-            if token is None:
-                await event.send(_mc("短信验证码无效或登录失败"))
-                return
-            store.user_tokens_map[str(event.get_sender_id())] = token
-            store.save_tokens()
-            await event.send(_mc(f"登录成功，舞立方 ID：{token.user_id}"))
-        finally:
-            self._login_busy.discard(session_id)
-            self._pending_input.pop(session_id, None)
+        ok, image = await builder.solve_graph_code()
+        if ok:
+            state["stage"] = "sms"
+            state["ts"] = time.time()
+            await event.send(
+                _mc("图形码已经自动过了，短信验证码已发送。\n直接发「短信验证码 1234」即可；退出用「取消登录」")
+            )
+            return
+        if image is None:
+            self._phone_state.pop(sid, None)
+            await event.send(_mc("图形验证码获取失败，请检查手机号是否有效"))
+            return
+        await self._send_graph_image(event, image)
 
-    async def _wait_text(self, session_id: str, wait_seconds: int) -> str | None:
-        """等待该会话的下一条文本输入，超时返回 None。
+    async def _graph_login_code(self, event: AstrMessageEvent, code: str) -> None:
+        sid = str(event.get_sender_id() or "")
+        state = self._phone_state_get(sid)
+        if state is None or state["stage"] != "graph":
+            await event.send(_mc("当前没有等待图形验证码的登录，先发「手机号登录 (手机号)」"))
+            return
+        text = (code or "").strip()
+        if not re.fullmatch(r"[0-9A-Za-z]{3,10}", text):
+            await event.send(_mc("图形验证码格式不对，形如「图形验证码 a1b2c」"))
+            return
 
-        实现是「登记 pending future，由 dispatch 投递」——**不用 session_waiter**，
-        否则等待期间用户发的其它指令会被全局拦截吞掉（实测群里登录时所有指令失效）。
-        """
-        loop = asyncio.get_running_loop()
-        future: asyncio.Future = loop.create_future()
-        self._pending_input[session_id] = future
-        try:
-            return await asyncio.wait_for(future, timeout=wait_seconds)
-        except TimeoutError:
-            return None
-        finally:
-            if self._pending_input.get(session_id) is future:
-                self._pending_input.pop(session_id, None)
+        builder: PhoneLoginBuilder = state["builder"]
+        if await builder.get_sms_code(text):
+            state["stage"] = "sms"
+            state["ts"] = time.time()
+            await event.send(_mc("过了！短信验证码已发送，直接发「短信验证码 1234」；退出用「取消登录」"))
+            return
+
+        # 图形码是一次性的，错了必须重新取一张再给用户看
+        image = await builder.get_graph_code()
+        if image is None:
+            self._phone_state.pop(sid, None)
+            await event.send(_mc("图形验证码已失效，请重新发「手机号登录 (手机号)」"))
+            return
+        await event.send(_mc("这张不对，换了一张新的："))
+        await self._send_graph_image(event, image)
+
+    async def _sms_login_code(self, event: AstrMessageEvent, code: str) -> None:
+        sid = str(event.get_sender_id() or "")
+        state = self._phone_state_get(sid)
+        if state is None or state["stage"] != "sms":
+            await event.send(_mc("当前没有等待短信验证码的登录，先发「手机号登录 (手机号)」"))
+            return
+        text = (code or "").strip()
+        if not re.fullmatch(r"\d{4,8}", text):
+            await event.send(_mc("短信验证码是数字，形如「短信验证码 1234」"))
+            return
+
+        builder: PhoneLoginBuilder = state["builder"]
+        token = await builder.login(text)
+        if token is None:
+            await event.send(
+                _mc("短信验证码错误或已过期，可以重发「短信验证码 1234」；要重收短信就重新发「手机号登录 (手机号)」")
+            )
+            return
+        store.user_tokens_map[sid] = token
+        store.save_tokens()
+        self._phone_state.pop(sid, None)
+        await event.send(_mc(f"登录成功，舞立方 ID：{token.user_id}"))
 
     # ------------------------------------------------------------ 管理员
     async def _admin_update(self, event: AstrMessageEvent, args: str) -> None:

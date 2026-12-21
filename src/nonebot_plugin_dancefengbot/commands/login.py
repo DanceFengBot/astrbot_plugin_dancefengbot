@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import time
+
 from nonebot import logger, on_command, on_fullmatch
-from nonebot.params import CommandArg, ArgPlainText
+from nonebot.params import CommandArg
 from nonebot.matcher import Matcher
 from nonebot.adapters.onebot.v11 import Message, MessageSegment
 from nonebot.adapters.onebot.v11.event import PrivateMessageEvent
@@ -78,60 +80,108 @@ async def _dc_logout(event: PrivateMessageEvent, matcher: Matcher) -> None:
 
 
 # ---------------------------------------------------------------- 手机号登录
+# 图形码能 OCR 自动过就不打扰用户；过不了才发图，由「图形验证码」补上。
+# 两步都用独立指令而不是 got()：会话状态断了还能凭指令续，也不会吞掉别的指令。
+_phone_pending: dict[str, dict] = {}
+_PHONE_TTL = 300
+
+
+def _phone_pending_get(qq: str) -> dict | None:
+    item = _phone_pending.get(qq)
+    if item is None:
+        return None
+    if time.time() - item["ts"] > _PHONE_TTL:
+        _phone_pending.pop(qq, None)
+        return None
+    return item
+
+
+async def _send_graph(matcher: Matcher, image: bytes, qq: str, tip: str) -> None:
+    await matcher.send(
+        MessageSegment.text(tip)
+        + generated_image_segment(image, "LoginGraphCode", qq, "gif")
+    )
+
+
 phone_login = on_command("手机号登录", aliases={"验证码登录"}, rule=private_rule, priority=5, block=True)
 
 
 @phone_login.handle()
 async def _phone_login_start(event: PrivateMessageEvent, matcher: Matcher, args: Message = CommandArg()) -> None:
     number = args.extract_plain_text().strip()
-    logger.info(f"[手机号登录] 收到登录请求：QQ={event.user_id}")
+    qq = str(event.user_id)
+    logger.info(f"[手机号登录] 收到登录请求：QQ={qq}")
     if not number:
         await matcher.finish(
             "格式：手机号登录 (手机号)\n例：手机号登录 100xxxx0000\n“手机号登录“和(手机号)之间是有空格的。"
         )
+    if _phone_pending_get(qq) is not None:
+        await matcher.finish("已经有一个手机号登录在等你输入了；发「取消登录」可以退掉重来")
 
     builder = PhoneLoginBuilder(number)
-    graph = await builder.get_graph_code()
-    if not graph:
+    state = {"builder": builder, "stage": "graph", "ts": time.time()}
+    _phone_pending[qq] = state
+
+    ok, image = await builder.solve_graph_code()
+    if ok:
+        state["stage"] = "sms"
+        state["ts"] = time.time()
+        await matcher.finish("图形码已经自动过了，短信验证码已发送。\n直接发「短信验证码 1234」即可")
+    if image is None:
+        _phone_pending.pop(qq, None)
         logger.warning("[手机号登录] 图形验证码获取失败，判定为无效手机号")
         await matcher.finish("无效的手机号！")
-
-    matcher.state["builder"] = builder
-    matcher.state["qq"] = str(event.user_id)
-    await matcher.send(
-        MessageSegment.text("🐈reCATcha 猫娘检测！\n如果你不是一只猫娘，请发送该识别码")
-        + generated_image_segment(graph, "LoginGraphCode", str(event.user_id))
-        + MessageSegment.text("*请勿频繁登录！")
-    )
+    await _send_graph(matcher, image, qq, "🐈自动识别没通过，麻烦你帮我看一下：\n发「图形验证码 xxxx」")
 
 
-@phone_login.got("graph_code")
-async def _phone_login_graph(matcher: Matcher, graph_code: str = ArgPlainText("graph_code")) -> None:
-    builder: PhoneLoginBuilder = matcher.state["builder"]
-    text = graph_code.strip()
-    if text == "取消":
-        logger.info("[手机号登录] 用户主动取消登录")
-        await matcher.finish("登录已取消")
-    if not await builder.get_sms_code(text):
-        logger.warning("[手机号登录] 图形验证码校验未通过")
-        await matcher.reject_arg("graph_code", "图形验证码错误，重新发送\n*如需要取消登录请发送“取消”")
-    await matcher.send("很棒，你不是一只猫娘！\n验证码已发出，请及时查收并直接发送给舞小枫")
+graph_code_cmd = on_command("图形验证码", rule=private_rule, priority=5, block=True)
 
 
-@phone_login.got("sms_code")
-async def _phone_login_sms(matcher: Matcher, sms_code: str = ArgPlainText("sms_code")) -> None:
-    builder: PhoneLoginBuilder = matcher.state["builder"]
-    text = sms_code.strip()
-    if text == "取消":
-        logger.info("[手机号登录] 用户主动取消登录")
-        await matcher.finish("登录已取消")
+@graph_code_cmd.handle()
+async def _graph_code(event: PrivateMessageEvent, matcher: Matcher, args: Message = CommandArg()) -> None:
+    qq = str(event.user_id)
+    state = _phone_pending_get(qq)
+    if state is None or state["stage"] != "graph":
+        await matcher.finish("当前没有等待图形验证码的登录，先发「手机号登录 (手机号)」")
+    text = args.extract_plain_text().strip()
+    if not text:
+        await matcher.finish("格式：图形验证码 xxxx")
+
+    builder: PhoneLoginBuilder = state["builder"]
+    if await builder.get_sms_code(text):
+        state["stage"] = "sms"
+        state["ts"] = time.time()
+        await matcher.finish("过了！短信验证码已发送，直接发「短信验证码 1234」")
+
+    image = await builder.get_graph_code()
+    if image is None:
+        _phone_pending.pop(qq, None)
+        await matcher.finish("图形验证码已失效，请重新发「手机号登录 (手机号)」")
+    await _send_graph(matcher, image, qq, "这张不对，换了一张新的：\n发「图形验证码 xxxx」")
+
+
+sms_code_cmd = on_command("短信验证码", rule=private_rule, priority=5, block=True)
+
+
+@sms_code_cmd.handle()
+async def _sms_code(event: PrivateMessageEvent, matcher: Matcher, args: Message = CommandArg()) -> None:
+    qq = str(event.user_id)
+    state = _phone_pending_get(qq)
+    if state is None or state["stage"] != "sms":
+        await matcher.finish("当前没有等待短信验证码的登录，先发「手机号登录 (手机号)」")
+    text = args.extract_plain_text().strip()
+    if not text:
+        await matcher.finish("格式：短信验证码 1234")
+
+    builder: PhoneLoginBuilder = state["builder"]
     token = await builder.login(text)
     if token is None:
-        logger.warning("[手机号登录] 短信验证码校验未通过")
-        await matcher.reject_arg("sms_code", "验证码错误，重新发送\n*如需要取消登录请发送“取消”")
+        await matcher.finish("短信验证码错误或已过期，可以重发「短信验证码 1234」")
 
-    store.user_tokens_map[matcher.state["qq"]] = token
-    logger.info(f"[手机号登录] QQ={matcher.state['qq']} 登录成功，userId={token.user_id}")
+    store.user_tokens_map[qq] = token
+    store.save_tokens()
+    _phone_pending.pop(qq, None)
+    logger.info(f"[手机号登录] QQ={qq} 登录成功，userId={token.user_id}")
     await matcher.finish(
         f"登录成功啦~(●'◡'●)\n你的ID是：{token.user_id}\n\n"
         "⭐要是账号不匹配的话，重新登录就好了\n\n"
