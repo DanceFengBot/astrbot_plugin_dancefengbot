@@ -113,7 +113,8 @@ def _mc(message):
 #
 # 判断依据是「会不会泄露凭证或手机号」，不是「敏不敏感」：
 # * Token 类：回显就等于把别人的登录态广播到群里；
-# * 手机号登录：会回显手机号、并让群成员看到图形/短信验证码流程。
+# * 手机号登录的**首次绑定**必须私聊（见 _phone_login）：会暴露号码本身。
+#   绑定过一次之后可以直接发「手机号登录」复用，允许群里操作。
 #
 # 明确**允许群聊**的：
 # * `登录`（二维码）：个人开发者拿不到陌生人私聊权限，群里扫码是唯一入口，
@@ -122,10 +123,6 @@ def _mc(message):
 # * 兑换码生成/兑换：产出的是可用兑换码，群里使用是设计意图，不涉及账号凭证。
 PRIVATE_ONLY_COMMANDS = frozenset(
     {
-        "手机号登录",
-        "验证码登录",
-        "图形验证码",
-        "短信验证码",
         "#token",
         "#token0",
         "#setToken0",  # 别名表会统一成 #settoken0，两个键都留一份
@@ -217,6 +214,7 @@ class DanceFengBot(star.Star):
         # 业务层在 import 时已由 config.validate_config() 建好目录与默认配置
         plugin_config.api_keys._load()
         store.user_tokens_map = store.load_tokens()
+        store.phone_bindings = store.load_phone_bindings()
 
         # 登录状态按「用户」索引，而不是按「会话」。
         # 原因：`unified_msg_origin` 里带平台实例 id，而同一台机器可能挂多个
@@ -432,7 +430,8 @@ class DanceFengBot(star.Star):
                     "舞小枫：登录、个人信息、看看你的、战力分析、战力分析b30、战力分析ap30、战力分析r30、"
                     "分数列表、歌曲成绩、查找舞立方、我的创作者信息、我的自制谱、"
                     "生成兑换码、兑换码全家桶、更新封面\n"
-                    "手机号登录顺带补一步：图形验证码 / 短信验证码"
+                    "手机号登录：首次私聊发「手机号登录 (手机号)」，之后直接发「手机号登录」复用；"
+                    "需要人工看图时用「图形验证码 xxxx」，收到短信后发「短信验证码 xxxx」"
                 )
             )
             return
@@ -701,14 +700,30 @@ class DanceFengBot(star.Star):
         )
 
     async def _phone_login(self, event: AstrMessageEvent, phone: str) -> None:
-        phone = (phone or "").strip()
-        if not phone.isdigit() or len(phone) < 7:
-            await event.send(_mc("格式：手机号登录 (手机号)"))
-            return
         sid = str(event.get_sender_id() or "")
         if not sid:
             await event.send(_mc("无法识别发起登录的用户，请换个方式重试"))
             return
+
+        phone = (phone or "").strip()
+        known = store.phone_bindings.get(sid, "")
+        if phone:
+            # 显式给号码 = 首次绑定或换绑：必须私聊，别把手机号发在群里
+            if not event.is_private_chat():
+                await event.send(_mc("绑定或更换手机号请私聊我；绑定过之后群里直接发「手机号登录」就行"))
+                return
+            if not phone.isdigit() or len(phone) < 7:
+                await event.send(_mc("格式：手机号登录 (手机号)"))
+                return
+        else:
+            # 不带号码 = 复用上次登录成功的号码，群里也能操作
+            phone = known
+            if not phone:
+                await event.send(
+                    _mc("第一次用手机号登录请私聊发「手机号登录 (手机号)」；登录过一次以后，再发「手机号登录」就能复用")
+                )
+                return
+
         if self._phone_state_get(sid) is not None:
             await event.send(_mc("已经有一个手机号登录在等你输入了；发「取消登录」可以退掉重来"))
             return
@@ -778,6 +793,8 @@ class DanceFengBot(star.Star):
             return
         store.user_tokens_map[sid] = token
         store.save_tokens()
+        store.phone_bindings[sid] = str(state.get("phone") or "")
+        store.save_phone_bindings()
         self._phone_state.pop(sid, None)
         await event.send(_mc(f"登录成功，舞立方 ID：{token.user_id}"))
 
@@ -881,6 +898,7 @@ class DanceFengBot(star.Star):
                     logger.warning(f"[Token存储] 内存为空但磁盘有 {len(on_disk)} 条，跳过保存以免覆盖已有登录态")
                     return
             store.save_tokens()
+            store.save_phone_bindings()
         except Exception as exc:
             logger.warning(f"[Token存储] 退出保存失败：{exc}")
 

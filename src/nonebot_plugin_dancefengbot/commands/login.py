@@ -8,7 +8,7 @@ from nonebot import logger, on_command, on_fullmatch
 from nonebot.params import CommandArg
 from nonebot.matcher import Matcher
 from nonebot.adapters.onebot.v11 import Message, MessageSegment
-from nonebot.adapters.onebot.v11.event import PrivateMessageEvent
+from nonebot.adapters.onebot.v11.event import MessageEvent, GroupMessageEvent, PrivateMessageEvent
 
 from .. import store
 from ..deps import private_rule, generated_image_segment
@@ -103,14 +103,27 @@ async def _send_graph(matcher: Matcher, image: bytes, qq: str, tip: str) -> None
     )
 
 
-phone_login = on_command("手机号登录", aliases={"验证码登录"}, rule=private_rule, priority=5, block=True)
+phone_login = on_command("手机号登录", aliases={"验证码登录"}, priority=5, block=True)
 
 
 @phone_login.handle()
-async def _phone_login_start(event: PrivateMessageEvent, matcher: Matcher, args: Message = CommandArg()) -> None:
+async def _phone_login_start(event: MessageEvent, matcher: Matcher, args: Message = CommandArg()) -> None:
     number = args.extract_plain_text().strip()
     qq = str(event.user_id)
     logger.info(f"[手机号登录] 收到登录请求：QQ={qq}")
+    in_group = isinstance(event, GroupMessageEvent)
+    known = store.phone_bindings.get(qq, "")
+
+    if number:
+        # 显式给号码 = 首次绑定或换绑：必须私聊
+        if in_group:
+            await matcher.finish("绑定或更换手机号请私聊我；绑定过之后群里直接发「手机号登录」就行")
+    else:
+        number = known
+        if not number:
+            await matcher.finish(
+                "第一次用手机号登录请私聊发「手机号登录 (手机号)」；登录过一次以后，再发「手机号登录」就能复用"
+            )
     if not number:
         await matcher.finish(
             "格式：手机号登录 (手机号)\n例：手机号登录 100xxxx0000\n“手机号登录“和(手机号)之间是有空格的。"
@@ -134,11 +147,11 @@ async def _phone_login_start(event: PrivateMessageEvent, matcher: Matcher, args:
     await _send_graph(matcher, image, qq, "🐈自动识别没通过，麻烦你帮我看一下：\n发「图形验证码 xxxx」")
 
 
-graph_code_cmd = on_command("图形验证码", rule=private_rule, priority=5, block=True)
+graph_code_cmd = on_command("图形验证码", priority=5, block=True)
 
 
 @graph_code_cmd.handle()
-async def _graph_code(event: PrivateMessageEvent, matcher: Matcher, args: Message = CommandArg()) -> None:
+async def _graph_code(event: MessageEvent, matcher: Matcher, args: Message = CommandArg()) -> None:
     qq = str(event.user_id)
     state = _phone_pending_get(qq)
     if state is None or state["stage"] != "graph":
@@ -160,11 +173,11 @@ async def _graph_code(event: PrivateMessageEvent, matcher: Matcher, args: Messag
     await _send_graph(matcher, image, qq, "这张不对，换了一张新的：\n发「图形验证码 xxxx」")
 
 
-sms_code_cmd = on_command("短信验证码", rule=private_rule, priority=5, block=True)
+sms_code_cmd = on_command("短信验证码", priority=5, block=True)
 
 
 @sms_code_cmd.handle()
-async def _sms_code(event: PrivateMessageEvent, matcher: Matcher, args: Message = CommandArg()) -> None:
+async def _sms_code(event: MessageEvent, matcher: Matcher, args: Message = CommandArg()) -> None:
     qq = str(event.user_id)
     state = _phone_pending_get(qq)
     if state is None or state["stage"] != "sms":
@@ -180,6 +193,8 @@ async def _sms_code(event: PrivateMessageEvent, matcher: Matcher, args: Message 
 
     store.user_tokens_map[qq] = token
     store.save_tokens()
+    store.phone_bindings[qq] = str(state.get("phone") or "")
+    store.save_phone_bindings()
     _phone_pending.pop(qq, None)
     logger.info(f"[手机号登录] QQ={qq} 登录成功，userId={token.user_id}")
     await matcher.finish(
