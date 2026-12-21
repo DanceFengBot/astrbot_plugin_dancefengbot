@@ -97,10 +97,7 @@ def _phone_pending_get(qq: str) -> dict | None:
 
 
 async def _send_graph(matcher: Matcher, image: bytes, qq: str, tip: str) -> None:
-    await matcher.send(
-        MessageSegment.text(tip)
-        + generated_image_segment(image, "LoginGraphCode", qq, "gif")
-    )
+    await matcher.send(MessageSegment.text(tip) + generated_image_segment(image, "LoginGraphCode", qq, "gif"))
 
 
 phone_login = on_command("手机号登录", aliases={"验证码登录"}, priority=5, block=True)
