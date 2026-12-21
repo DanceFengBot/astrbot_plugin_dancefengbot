@@ -72,11 +72,19 @@ async def _dc_logout(event: PrivateMessageEvent, matcher: Matcher) -> None:
     logger.debug(f"[退出登录] 收到请求：QQ={qq}")
     if qq in store.log_status:
         await matcher.finish("(´。＿。｀)你正在登录诶！登录后再试试吧")
-    if qq not in store.user_tokens_map:
+    # 主动退出登录 = 不想留使用痕迹：Token 和记住的手机号一起清。
+    # Token 只是失效（用户没主动退出）不经过这里，绑定保留。
+    removed = store.user_tokens_map.pop(qq, None)
+    forgotten = store.phone_bindings.pop(qq, None) is not None
+    if removed is None and not forgotten:
         await matcher.finish("舞小枫这没有过你的账号！")
-    del store.user_tokens_map[qq]
-    logger.info(f"[退出登录] QQ={qq} 已删除本地 Token")
-    await matcher.finish("退出登录成功！")
+    if removed is not None:
+        store.save_tokens()
+        logger.info(f"[退出登录] QQ={qq} 已删除本地 Token")
+    if forgotten:
+        store.save_phone_bindings()
+        logger.info(f"[退出登录] QQ={qq} 已清除记住的手机号")
+    await matcher.finish("退出登录成功！" + ("（已清除记住的手机号）" if forgotten else ""))
 
 
 # ---------------------------------------------------------------- 手机号登录

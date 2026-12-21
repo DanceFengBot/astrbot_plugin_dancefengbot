@@ -119,7 +119,7 @@ def _mc(message):
 # 明确**允许群聊**的：
 # * `登录`（二维码）：个人开发者拿不到陌生人私聊权限，群里扫码是唯一入口，
 #   Token 仍只绑定发起扫码的人；
-# * `退出登录`：只删除发起者自己的本地 Token，不回显任何凭证；
+# * `退出登录`：删除发起者自己的本地 Token 与记住的手机号，不回显任何凭证；
 # * 兑换码生成/兑换：产出的是可用兑换码，群里使用是设计意图，不涉及账号凭证。
 PRIVATE_ONLY_COMMANDS = frozenset(
     {
@@ -520,9 +520,21 @@ class DanceFengBot(star.Star):
             return
 
         if command == "#logout":
-            removed = store.user_tokens_map.pop(str(event.get_sender_id()), None)
+            sid = str(event.get_sender_id())
+            removed = store.user_tokens_map.pop(sid, None)
             store.save_tokens()
-            await event.send(_mc("退出登录成功" if removed else "当前账号未登录"))
+            # 主动退出登录 = 不想留使用痕迹：连同记住的手机号一起清掉。
+            # 反过来，Token 只是失效（用户没主动退出）不经过这里，绑定会保留，
+            # 下次直接发「手机号登录」就能复用。
+            forgotten = store.phone_bindings.pop(sid, None) is not None
+            if forgotten:
+                store.save_phone_bindings()
+            if removed is not None:
+                await event.send(_mc("退出登录成功，已清除记住的手机号" if forgotten else "退出登录成功"))
+            elif forgotten:
+                await event.send(_mc("已清除记住的手机号（当前本来就没有登录态）"))
+            else:
+                await event.send(_mc("当前账号未登录"))
             return
 
         if command == "#token0":
