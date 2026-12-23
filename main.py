@@ -134,6 +134,17 @@ PRIVATE_ONLY_COMMANDS = frozenset(
     }
 )
 
+# QQ 官方 Bot 的回环延迟很长（十几秒），但只有**图片/富媒体**回复才值得先提示：
+# 纯文本消息体感几乎无延迟，再加一句提示只是刷屏。
+# 这里只列真正出图的指令（对应 main.py 里调 self._image 的分支），不做任何真实延迟。
+IMAGE_COMMANDS = frozenset({"info", "ratio", "b30", "ap30", "r30", "分数列表", "看看你的"})
+
+# 文案跟 NoneBot 侧保持一致（commands/info_ratio.py 里就是这句），
+# 避免同一个 bot 在两个框架下说法不同。
+COMPUTE_COMMANDS = frozenset({"ratio", "b30", "ap30", "r30", "分数列表"})
+NOTICE_COMPUTE = "小枫正在计算中,等一下下💦..."
+NOTICE_LOOKUP = "小枫正在查询中,等一下下💦..."
+
 ALIASES = {
     "菜单": "help",
     "帮助": "help",
@@ -405,8 +416,13 @@ class DanceFengBot(star.Star):
             await event.send(_mc("该功能涉及账号凭证，仅支持私聊使用"))
             return
 
-        # 私域平台沿用宵禁与随机延迟；QQ 官方 Bot 不需要防风控，直接跳过。
-        if event.get_platform_name() != "qq_official":
+        # 私域平台沿用宵禁与随机延迟。
+        # QQ 官方 Bot 不做真实延迟（它自己就有十几秒回环），但先回一句提示，
+        # 让用户知道指令已经收到、不是机器人挂了。
+        if event.get_platform_name() == "qq_official":
+            if command in IMAGE_COMMANDS:
+                await event.send(_mc(NOTICE_COMPUTE if command in COMPUTE_COMMANDS else NOTICE_LOOKUP))
+        else:
             settings = current_settings()
             window = active_window()
             if window is not None and not (settings.admin_bypass and self._is_admin(event)):
