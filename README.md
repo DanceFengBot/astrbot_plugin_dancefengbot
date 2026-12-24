@@ -150,15 +150,22 @@ python tools/build_cover_supplements.py --ids <歌曲ID1>,<歌曲ID2>
 
 ## ⚙️ 配置
 
-插件遵循 NoneBot 插件规范（[数据存储](https://nonebot.dev/docs/best-practice/data-storing)），目录由
-[`nonebot-plugin-localstore`](https://github.com/nonebot/plugin-localstore) 统一管理，并默认采用
-`LOCALSTORE_USE_CWD=true` 的运行目录模式（不再放到 Windows 的 `%APPDATA%` 等用户目录）：
+本分支的配置 / 数据 / 缓存目录由插件自己的 `core.paths` 解析（纯 pathlib + 环境变量，
+不依赖 `nonebot-plugin-localstore`），同一份代码在 NoneBot 与 AstrBot 下都能用：
 
-- **配置目录**：`<bot 运行目录>/config/nonebot_plugin_dancefengbot/`（可用 `DCF_CONFIG_DIR` 覆盖）；
-- **数据目录**：`<bot 运行目录>/data/nonebot_plugin_dancefengbot/`，存放 `Images/`、`Fonts/` 等素材（可用 `DCF_DATA_DIR` 覆盖）；
-- **缓存目录**：`<bot 运行目录>/cache/nonebot_plugin_dancefengbot/`，存放消息中发送的临时图片（可用 `DCF_CACHE_DIR` 覆盖），每天 0:00 自动清理；
-- 首次运行会自动创建目录、默认配置文件和说明文件，**已经存在的文件不会被覆盖**；
-- 如果显式配置了 `LOCALSTORE_USE_CWD=false` 或 `LOCALSTORE_CONFIG_DIR` / `LOCALSTORE_DATA_DIR` / `LOCALSTORE_CACHE_DIR` 等 localstore 选项，则以你的配置为准。
+- **配置目录**：存放 `ApiKeys.yml`、`Curfew.json`、`OfficialMusicIds.json` 等配置文件；
+- **数据目录**：存放 `Images/`、`Fonts/` 等素材以及 `UserTokens.json`；
+- **缓存目录**：存放消息中发送的临时图片，每天 0:00 自动清理；
+- 首次运行会自动创建目录、默认配置文件和说明文件，**已经存在的文件不会被覆盖**。
+
+目录位置：
+
+- **AstrBot**：固定为 `data/plugin_data/astrbot_plugin_dancefengbot/DcConfig/`（由 `main.py` 通过
+  `configure_paths()` 显式指定）；
+- **NoneBot**：优先取 `DCF_CONFIG_DIR` / `DCF_DATA_DIR` / `DCF_CACHE_DIR`（兼容旧变量
+  `DCF_CONFIG_PATH`），都没设置时为 `<运行目录>/DcConfig`（配置与数据同目录，缓存在 `DcConfig/cache/`）。
+
+插件相关及常用的环境变量及示例见下方「环境变量配置」一节。
 
 ### 配置文件一览
 
@@ -227,7 +234,7 @@ gaodeMapKeys:
 的 ZIP：
 
 1. 先尝试 GitHub 直连；
-2. 失败后依次尝试 `ghfast.top`、`gh-proxy.org`、`gh-proxy.com`、`ghproxy.net` 镜像；
+2. 失败后依次尝试 `gh-proxy.org`、`gh-proxy.com`、`ghproxy.net` 镜像；
 3. 只解压 `Fonts/`、`Images/` 到数据目录，跳过越界/非法条目，不覆盖已有非空文件；
    本地零字节文件视为上次中断的残留，会用压缩包内的版本自动修复；
 4. 素材约 80 MB，日志每 10 MB 输出一次下载进度，解压采用临时文件 + 原子替换，
@@ -240,11 +247,7 @@ gaodeMapKeys:
 机器人仍可启动，文字功能可用，图片功能暂不可用。之后某次启动素材校验通过时，
 这份失败说明和残留的 `.assets-download-*.zip` 临时包会被自动清理。
 
-如果不希望自动下载，可设置：
-
-```bash
-export DCF_SKIP_ASSETS_DOWNLOAD=1
-```
+如果不希望自动下载，可设置环境变量 `DCF_SKIP_ASSETS_DOWNLOAD=1`（见下方「环境变量配置」一节）。
 
 ### 其它文件
 
@@ -253,27 +256,54 @@ export DCF_SKIP_ASSETS_DOWNLOAD=1
 - `UserCommands.json`：预留配置，默认不启用。
 - `TokenIds.json`：旧版二维码登录使用，现已废弃，不再读取或生成。
 
-### 环境变量
+## 🌐 环境变量配置
+
+### 插件自有环境变量
 
 | 变量 | 默认值 | 说明 |
 | --- | --- | --- |
-| `DCF_CONFIG_DIR` | `<运行目录>/config/nonebot_plugin_dancefengbot` | 覆盖配置文件目录 |
-| `DCF_DATA_DIR` | `<运行目录>/data/nonebot_plugin_dancefengbot` | 覆盖图片/字体数据目录 |
-| `DCF_CACHE_DIR` | `<运行目录>/cache/nonebot_plugin_dancefengbot` | 覆盖图片缓存目录 |
+| `DCF_CONFIG_DIR` | `<运行目录>/DcConfig` | 覆盖配置文件目录（NoneBot 版） |
+| `DCF_DATA_DIR` | 同 `DCF_CONFIG_DIR` | 覆盖图片/字体等数据目录（NoneBot 版） |
+| `DCF_CACHE_DIR` | `<配置目录>/cache` | 覆盖图片缓存目录（NoneBot 版） |
 | `DCF_CONFIG_PATH` | 未设置 | 旧版变量，等价于 `DCF_CONFIG_DIR`（已弃用） |
-| `DCF_SKIP_ASSETS_DOWNLOAD` | 未设置 | 设为 `1` / `true` 时跳过图片/字体自动下载 |
-| `DANCEFENG_LOG_DIR` | `<数据目录>/logs` | 日志文件目录，设为 `0` / `false` / `off` 关闭文件日志 |
+| `DCF_SKIP_ASSETS_DOWNLOAD` | 未设置（素材缺失时自动下载） | 设为 `1` / `true` / `yes` / `on`（不区分大小写，忽略首尾空白）时跳过图片/字体自动下载。素材已齐全时不影响使用；素材缺失且跳过下载时，文字功能可用，图片功能暂不可用。 |
 
-日志统一使用 NoneBot 的 `logger`，级别由 NoneBot 的 `LOG_LEVEL` 等配置控制，
-控制台输出保持 NoneBot 默认行为。插件会在 NoneBot 的 loguru logger 上追加一个文件 sink，
-把日志按日期写入 **`<运行目录>/data/nonebot_plugin_dancefengbot/logs/YYYY-MM-DD.log`**
-（UTF-8 编码，每天 0 点轮转，自动清理 30 天前的旧日志）；可用环境变量 `DANCEFENG_LOG_DIR`
-指定其它目录，设为 `0` / `false` / `off` 可关闭文件日志。
+旧版的文件日志 sink 与 `DANCEFENG_LOG_DIR` 已移除：插件不再添加、修改或删除任何日志
+sink / handler，也不自行写日志文件。
 
-### NoneBot 配置
+以上变量由 NoneBot 侧读取；AstrBot 版由宿主 `configure_paths()` 指定目录，不读这些变量。
 
-- `SUPERUSERS`：管理员 QQ 号列表，插件管理员命令会识别该配置；
-- `COMMAND_START`：命令前缀，建议保留默认值。
+### NoneBot 通用环境变量（按需）
+
+| 变量 | 默认值 | 说明 |
+| --- | --- | --- |
+| `SUPERUSERS` | `[]` | NoneBot 超级用户 QQ 号列表（JSON 数组）。列表中的用户在插件内同样视为管理员，可使用管理员命令；当 `Curfew.json` 的 `admin_bypass` 为 `true` 时，管理员可绕过宵禁。 |
+| `COMMAND_START` | `["/"]` | NoneBot 命令前缀，本插件的 `on_command` 指令受它影响，建议保留默认值。 |
+| `LOG_LEVEL` | `INFO` | NoneBot 日志级别。 |
+
+日志统一使用 NoneBot 的 `logger`，级别由 `LOG_LEVEL` 控制；输出位置、格式完全由用户自己的
+NoneBot / loguru 配置决定。插件不会添加、移除或修改任何日志 sink / handler，也不会自行写日志文件。
+如需日志落盘或轮转，请在 bot 的 NoneBot 配置中自行设置。
+
+### 环境变量示例
+
+按需取消对应行的注释，路径替换为实际目录：
+
+```bash
+# ===== 本插件自有（NoneBot 版）=====
+# 配置 / 数据 / 缓存目录
+# DCF_CONFIG_DIR=E:/DanceFengBot/DcConfig
+# DCF_DATA_DIR=E:/DanceFengBot/DcConfig
+# DCF_CACHE_DIR=E:/DanceFengBot/DcConfig/cache
+
+# 跳过图片/字体自动下载（1 / true / yes / on 均视为开启）
+# DCF_SKIP_ASSETS_DOWNLOAD=1
+
+# ===== NoneBot 通用（可选）=====
+# SUPERUSERS=["123456789"]
+# COMMAND_START=["/"]
+# LOG_LEVEL=INFO
+```
 
 ## 🎉 使用
 ### 指令表

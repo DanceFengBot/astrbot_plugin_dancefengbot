@@ -23,22 +23,9 @@ import json
 from pathlib import Path
 
 import yaml
-from pydantic import BaseModel
 
 from .core.paths import data_dir, cache_dir, config_dir
 from .core.logging import logger
-
-
-class Config(BaseModel):
-    """插件配置项声明（供 NoneBot 的 ``__plugin_meta__`` 使用）。
-
-    pydantic 是普通三方库、不是框架，业务层其他模块并不依赖它。
-    """
-
-    dcf_config_dir: Path | None = None
-    dcf_data_dir: Path | None = None
-    dcf_cache_dir: Path | None = None
-
 
 # 机器人管理员（大铃），对应 Java 端 ``PlainTextHandler.adminsSet``。
 # NoneBot 模式下 ``SUPERUSERS`` 同样被视为管理员（见 deps.is_admin_user）。
