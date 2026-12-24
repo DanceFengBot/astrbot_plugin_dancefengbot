@@ -13,6 +13,8 @@ from nonebot import get_driver, on_request
 from nonebot.plugin import PluginMetadata
 from nonebot.adapters.onebot.v11 import Bot, FriendRequestEvent
 
+from .config import Config
+
 __version__ = "2026.12.20.1"
 
 __plugin_meta__ = PluginMetadata(
@@ -21,6 +23,7 @@ __plugin_meta__ = PluginMetadata(
     usage="私聊发送「登录」扫码绑定账号；发送「菜单」查看全部指令。",
     type="application",
     homepage="https://github.com/DanceFengBot/nonebot-plugin-dancefengbot",
+    config=Config,
     supported_adapters={"~onebot.v11"},
 )
 

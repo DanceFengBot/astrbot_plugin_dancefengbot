@@ -26,7 +26,8 @@ import json
 from pathlib import Path
 
 import yaml
-from nonebot import logger, require
+from nonebot import logger, require, get_plugin_config
+from pydantic import Field, BaseModel
 
 require("nonebot_plugin_localstore")
 
@@ -36,9 +37,25 @@ from nonebot_plugin_localstore import (
     get_plugin_config_dir,
 )
 
-# 机器人管理员（大铃），对应 Java 端 ``PlainTextHandler.adminsSet``。
-# 除此之外，NoneBot 的 ``SUPERUSERS`` 配置同样会被视为管理员。
-ADMINS: set[int] = {2587037271}
+
+class Config(BaseModel):
+    """插件配置项（在 ``.env`` 中以 ``DCF_`` 前缀设置）。
+
+    这里只放**真正需要配置**的项；密钥类信息仍建议留在配置文件（``ApiKeys.yml``），
+    避免写进 ``.env`` 后随部署一起泄露。
+    """
+
+    # 额外管理员 QQ 号；NoneBot 的 ``SUPERUSERS`` 同样视为管理员
+    dcf_admins: set[int] = Field(default_factory=set)
+    # 高德地图 Key 的配置兜底（``ApiKeys.yml`` 有值时以文件为准）
+    dcf_gaode_api_key: str = ""
+
+
+_plugin_config = get_plugin_config(Config)
+
+# 机器人管理员，对应 Java 端 ``PlainTextHandler.adminsSet``。
+# 不再硬编码具体 QQ 号：优先读 ``DCF_ADMINS``，NoneBot 的 ``SUPERUSERS`` 同样视为管理员。
+ADMINS: set[int] = set(_plugin_config.dcf_admins)
 
 # 配置 / 数据 / 缓存目录：路径与创建完全由 localstore 按用户配置处理
 CONFIG_DIR: Path = get_plugin_config_dir()
@@ -152,7 +169,8 @@ class _ApiKeys:
         except Exception:
             data = {}
         gaode = data.get("gaodeMapKeys") or {}
-        self.gaode_api_key = str(gaode.get("apiKey") or "")
+        # 配置文件优先，未填时回退到 .env 里的 DCF_GAODE_API_KEY
+        self.gaode_api_key = str(gaode.get("apiKey") or "") or _plugin_config.dcf_gaode_api_key
 
 
 api_keys = _ApiKeys()

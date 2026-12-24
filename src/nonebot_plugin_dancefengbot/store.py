@@ -10,8 +10,8 @@ from pathlib import Path
 
 from nonebot import logger
 
-from .config import DATA_DIR
 from .token import Token, TokenBuilder
+from .config import DATA_DIR
 
 # QQ 号（字符串） -> Token，与 Java 端 HashMap<Long, Token> 一致（键为 QQ 号）
 user_tokens_map: dict[str, Token] = {}

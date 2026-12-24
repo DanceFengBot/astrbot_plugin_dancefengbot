@@ -26,7 +26,7 @@ ON_INVALID = "小枫看到登录身份过期了💦\n重新私信登录恢复吧
 # 生成图片的缓存目录：生成完毕后先落盘，再直接发送缓存内的源文件
 # （目录由 config.ensure_config() 与 localstore 共同保证存在）
 
-# 缓存文件名中的日期格式，形如 ``UserInfoImage_2587037271_20261008.png``
+# 缓存文件名中的日期格式，形如 ``UserInfoImage_<用户ID>_20261008.png``
 _DATE_FORMAT = "%Y%m%d"
 
 
@@ -84,7 +84,7 @@ def save_generated_image(image_bytes: bytes, method: str, qq: str | int, ext: st
     """把代码生成的图片保存到插件缓存目录。
 
     文件名为 ``<操作>_<QQ号>_<日期>.<ext>``，日期格式为 ``YYYYMMDD``，
-    例如 ``UserInfoImage_2587037271_20261008.png``。同一天内同一操作的图片
+    例如 ``UserInfoImage_12345678_20261008.png``。同一天内同一操作的图片
     会覆盖同名文件，避免缓存无限膨胀；每天 0:00 会清空该目录。
     """
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
