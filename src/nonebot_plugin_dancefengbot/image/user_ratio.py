@@ -1,15 +1,15 @@
 from __future__ import annotations
 
+import asyncio
+
 from nonebot import logger
 
 from ..token import Token
 from .common import (
-    BLACK,
-    TextEffect,
-    info_font,
     get_last_ratio,
-    draw_music_grid,
+    prefetch_covers,
     get_ratio_comment,
+    render_ratio_card,
     prepare_ratio_card,
 )
 from ..ratio.calculator import (
@@ -26,8 +26,8 @@ class UserRatioImage:
     @staticmethod
     async def generate(token: Token) -> bytes | None:
         logger.debug(f"[B15-R15图] 开始生成：userId={token.user_id}")
-        drawer, info, lv_ratio, _ = await prepare_ratio_card(token, "Background1.png")
-        if drawer is None:
+        background, header_images, info, lv_ratio, _ = await prepare_ratio_card(token, "Background1.png")
+        if background is None:
             return None
 
         ratio_list = await LvRatioHistory.get(token)
@@ -36,10 +36,9 @@ class UserRatioImage:
         rank15_list = get_sub_rank_15_list(all_rank_list)
         recent15_list = get_sub_recent_15_list(all_recent_list, False)
 
-        # B15
-        await draw_music_grid(drawer, rank15_list, lv_ratio, dy_offset=0, max_rows=5)
-        # R15
-        await draw_music_grid(drawer, recent15_list, lv_ratio, dy_offset=1065, max_rows=5)
+        # 两段网格的封面一次性预取完，再进线程绘制
+        await prefetch_covers(rank15_list)
+        await prefetch_covers(recent15_list)
 
         last = get_last_ratio(ratio_list, info)
         avg1 = average(rank15_list)
@@ -55,5 +54,13 @@ class UserRatioImage:
             f"R-15 战力：{avg2:.4f}\n"
             f"平均战力：{all_avg:.5f}\n" + get_ratio_comment(lv_ratio)
         )
-        drawer.font(info_font()).color(BLACK).draw_text(extra, 720, 160, TextEffect().set_space_height(-6))
-        return drawer.get_image_bytes("png")
+        return await asyncio.to_thread(
+            render_ratio_card,
+            background,
+            header_images,
+            info,
+            token,
+            lv_ratio,
+            [(rank15_list, 0, 5), (recent15_list, 1065, 5)],
+            extra,
+        )
