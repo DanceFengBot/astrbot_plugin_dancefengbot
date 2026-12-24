@@ -346,6 +346,18 @@ class DanceFengBot(star.Star):
         path = save_generated_image(image, name, event.get_sender_id())
         await event.send(MessageChain().file_image(str(path)))
 
+    async def _maybe_slow_notice(self, event: AstrMessageEvent, command: str) -> None:
+        """QQ 官方 Bot 出图前先回一句提示。
+
+        只在该指令**已确认登录态有效、且确实会出图**时调用——这样才不会出现
+        「正在计算中」后面紧跟「尚未登录」这种自相矛盾的提示。
+        """
+        if event.get_platform_name() != "qq_official":
+            return
+        if command not in IMAGE_COMMANDS:
+            return
+        await event.send(_mc(NOTICE_COMPUTE if command in COMPUTE_COMMANDS else NOTICE_LOOKUP))
+
     # ------------------------------------------------------------ 创作者
     async def _creator(self, event: AstrMessageEvent, command: str, args: str) -> None:
         token = await self._token(event)
@@ -417,12 +429,10 @@ class DanceFengBot(star.Star):
             return
 
         # 私域平台沿用宵禁与随机延迟。
-        # QQ 官方 Bot 不做真实延迟（它自己就有十几秒回环），但先回一句提示，
-        # 让用户知道指令已经收到、不是机器人挂了。
-        if event.get_platform_name() == "qq_official":
-            if command in IMAGE_COMMANDS:
-                await event.send(_mc(NOTICE_COMPUTE if command in COMPUTE_COMMANDS else NOTICE_LOOKUP))
-        else:
+        # QQ 官方 Bot 不做真实延迟（它自己就有十几秒回环）；提示语放在
+        # _handle 里「确认已登录」之后发，否则会出现「正在计算中」紧跟
+        # 「尚未登录」这种多余提示。
+        if event.get_platform_name() != "qq_official":
             settings = current_settings()
             window = active_window()
             if window is not None and not (settings.admin_bypass and self._is_admin(event)):
@@ -594,8 +604,10 @@ class DanceFengBot(star.Star):
             return
 
         if command == "info":
+            await self._maybe_slow_notice(event, command)
             await self._image(event, await UserInfoImage.generate(token, token.user_id), "UserInfoImage")
         elif command in {"ratio", "b30", "ap30", "r30"}:
+            await self._maybe_slow_notice(event, command)
             cls = {
                 "ratio": UserRatioImage,
                 "b30": UserRatioBest30Image,
@@ -611,6 +623,7 @@ class DanceFengBot(star.Star):
             except ValueError:
                 await event.send(_mc("格式：分数列表 (等级) (页码)"))
                 return
+            await self._maybe_slow_notice(event, command)
             await self._image(event, await LevelScoresImage.generate(token, level, page), "LevelScoresImage")
         elif command == "歌曲成绩":
             try:
@@ -631,6 +644,7 @@ class DanceFengBot(star.Star):
                 return
             target_token = store.user_tokens_map.get(str(target))
             target_id = target_token.user_id if target_token else target
+            await self._maybe_slow_notice(event, command)
             await self._image(event, await UserInfoImage.generate(token, target_id), "UserInfoImage")
         elif command == "myri":
             item = await ReplyItem.get(token)
