@@ -12,7 +12,7 @@
 
 from __future__ import annotations
 
-__version__ = "2026.12.25"
+__version__ = "2026.12.26"
 
 try:
     import nonebot  # noqa: F401
