@@ -106,8 +106,14 @@ def _badge_url(rank: int) -> str | None:
     return base + name if name else None
 
 
-async def prepare_ratio_card(token, background_name: str):
-    """准备战力图 / 分数图：返回 (drawer, info, lv_ratio, rank)。"""
+async def prepare_ratio_card(
+    token, background_name: str
+) -> tuple[Image.Image | None, dict[str, Image.Image | None], object, int, int]:
+    """准备战力图 / 分数图底卡：返回 (background, header_images, info, lv_ratio, rank)。
+
+    这里只做网络与素材准备，**不做任何绘制**——绘制统一交给
+    :func:`render_ratio_card` 在线程池中执行，避免 Pillow 阻塞事件循环。
+    """
     from ..info.user import UserInfo
     from ..api.ladder import Ladder
 
@@ -120,24 +126,31 @@ async def prepare_ratio_card(token, background_name: str):
     bg = _asset(background_name)
     if bg is None:
         logger.error(f"[图片生成] 背景素材缺失，无法生成图片：{background_name}")
-        return None, info, 0, rank
+        return None, {}, info, 0, rank
 
-    drawer = ImageDrawer(bg.copy())
-    await draw_header(drawer, info, rank)
-    lv_ratio = info.lv_ratio
-    draw_user_info_text(drawer, info, token, lv_ratio)
-    return drawer, info, lv_ratio, rank
+    # 先把头像 / 头像框 / 称号 / 徽章全部下载完成（网络必须留在协程里 await）。
+    header_images = await _fetch_header_images(info, rank)
+    return bg, header_images, info, info.lv_ratio, rank
 
 
-async def draw_header(drawer: ImageDrawer, info, rank: int) -> None:
-    """绘制头像、头像框、称号与段位徽章。"""
-    drawer.draw_image(await read_image(info.headimg_url), 34, 180, 174, 174)
-    drawer.draw_image(await read_image(info.headimg_box_path_or_none), -24, 122, 290, 290)
-    if info.title_url_clean:
-        drawer.draw_image(await read_image(info.title_url_clean), 13, 373, 230, 79)
-    badge = _badge_url(rank)
-    if badge:
-        drawer.draw_image(await read_image(badge), -60, 122, 183, 120)
+async def _fetch_header_images(info, rank: int) -> dict[str, Image.Image | None]:
+    """预取头部素材（头像 / 头像框 / 称号 / 徽章），网络操作留在协程中。"""
+    return {
+        "headimg": await read_image(info.headimg_url),
+        "headimg_box": await read_image(info.headimg_box_path_or_none),
+        "title": await read_image(info.title_url_clean) if info.title_url_clean else None,
+        "badge": await read_image(_badge_url(rank)) if _badge_url(rank) else None,
+    }
+
+
+def draw_header(drawer: ImageDrawer, images: dict[str, Image.Image | None]) -> None:
+    """绘制头像、头像框、称号与段位徽章（使用预取好的图片对象）。"""
+    drawer.draw_image(images.get("headimg"), 34, 180, 174, 174)
+    drawer.draw_image(images.get("headimg_box"), -24, 122, 290, 290)
+    if images.get("title") is not None:
+        drawer.draw_image(images["title"], 13, 373, 230, 79)
+    if images.get("badge") is not None:
+        drawer.draw_image(images["badge"], -60, 122, 183, 120)
 
 
 def draw_user_info_text(drawer: ImageDrawer, info, token, lv_ratio: int) -> None:
@@ -148,16 +161,19 @@ def draw_user_info_text(drawer: ImageDrawer, info, token, lv_ratio: int) -> None
     drawer.font(info_font()).draw_text(user_info_text, 245, 160, TextEffect().set_max_width(230).set_space_height(0))
 
 
-async def draw_music_grid(
+async def prefetch_covers(music_list: Sequence[RecordedMusicInfo]) -> None:
+    """绘制前预取缺失的封面（并发下载）。网络操作，必须在协程中先做完。"""
+    await ensure_covers(info.id for info in music_list)
+
+
+def draw_music_grid(
     drawer: ImageDrawer,
     music_list: Sequence[RecordedMusicInfo],
     lv_ratio: int,
     dy_offset: int = 0,
     max_rows: int = 5,
 ) -> None:
-    """绘制歌曲卡片网格。"""
-    # 绘制前预取缺失的封面（并发下载），避免在循环里逐张等待网络
-    await ensure_covers(info.id for info in music_list)
+    """绘制歌曲卡片网格（同步，线程内执行；封面需先由 :func:`prefetch_covers` 备好）。"""
     dx, dy = 395, 180
     index = 0
     for row in range(max_rows):
@@ -190,6 +206,30 @@ async def draw_music_grid(
             )
             drawer.draw_text(f"> {info.ratio_int} ({diff})", 163 + dx2, 708 + dy2)
             drawer.font(level_font(), WHITE).draw_text(str(info.level), 17 + dx2, 753 + dy2)
+
+
+def render_ratio_card(
+    background: Image.Image,
+    header_images: dict[str, Image.Image | None],
+    info,
+    token,
+    lv_ratio: int,
+    grid_blocks: Sequence[tuple[Sequence[RecordedMusicInfo], int, int]],
+    extra_text: str | None = None,
+) -> bytes:
+    """把底卡、头部素材与若干歌曲网格画成 PNG（纯同步，供 to_thread 调用）。
+
+    ``grid_blocks`` 每项为 ``(曲目列表, dy_offset, max_rows)``，
+    绘制顺序与原来逐个 ``await draw_music_grid`` 时完全一致。
+    """
+    drawer = ImageDrawer(background.copy())
+    draw_header(drawer, header_images)
+    draw_user_info_text(drawer, info, token, lv_ratio)
+    for music_list, dy_offset, max_rows in grid_blocks:
+        draw_music_grid(drawer, music_list, lv_ratio, dy_offset=dy_offset, max_rows=max_rows)
+    if extra_text is not None:
+        drawer.font(info_font()).color(BLACK).draw_text(extra_text, 720, 160, TextEffect().set_space_height(-6))
+    return drawer.get_image_bytes("png")
 
 
 def get_last_ratio(ratio_list: list, info) -> int:

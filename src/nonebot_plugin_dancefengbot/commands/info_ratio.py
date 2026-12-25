@@ -208,6 +208,7 @@ async def _user_ratio_r30(event, matcher: Matcher) -> None:
         cache_name="UserRatioRecent30Image",
     )
 
+
 # ---------------------------------------------------------------- 分数列表
 level_scores = on_command("分数列表", priority=5, block=True)
 
