@@ -19,6 +19,8 @@
 
 from __future__ import annotations
 
+import os
+import re
 import json
 from pathlib import Path
 
@@ -27,9 +29,23 @@ import yaml
 from .core.paths import data_dir, cache_dir, config_dir
 from .core.logging import logger
 
-# 机器人管理员（大铃），对应 Java 端 ``PlainTextHandler.adminsSet``。
+
+def _env_set(name: str) -> set[int]:
+    """从环境变量读取整数集合（支持逗号 / 分号 / 空白分隔）。"""
+    raw = os.environ.get(name, "").strip()
+    if not raw:
+        return set()
+    return {int(part) for part in re.split(r"[,;\s]+", raw) if part.isdigit()}
+
+
+def _env_str(name: str) -> str:
+    return os.environ.get(name, "").strip()
+
+
+# 机器人管理员，对应 Java 端 ``PlainTextHandler.adminsSet``。
+# 不再硬编码具体 QQ 号：从环境变量 ``DCF_ADMINS`` 读取；
 # NoneBot 模式下 ``SUPERUSERS`` 同样被视为管理员（见 deps.is_admin_user）。
-ADMINS: set[int] = {2587037271}
+ADMINS: set[int] = _env_set("DCF_ADMINS")
 
 # 配置 / 数据 / 缓存目录。
 # 具体位置由 core.paths 决定（纯 pathlib + 环境变量，不依赖 localstore）：
@@ -160,7 +176,8 @@ class _ApiKeys:
         gaode = data.get("gaodeMapKeys") or {}
         self.tencent_secret_id = str(tencent.get("secretId") or "")
         self.tencent_secret_key = str(tencent.get("secretKey") or "")
-        self.gaode_api_key = str(gaode.get("apiKey") or "")
+        # 配置文件优先，未填时回退到环境变量 DCF_GAODE_API_KEY
+        self.gaode_api_key = str(gaode.get("apiKey") or "") or _env_str("DCF_GAODE_API_KEY")
 
 
 api_keys = _ApiKeys()

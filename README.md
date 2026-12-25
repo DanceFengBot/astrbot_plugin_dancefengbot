@@ -68,7 +68,7 @@ python tools/build_cover_supplements.py --ids <歌曲ID1>,<歌曲ID2>
 ## ✨ nonebot-plugin-dancefengbot ✨
 [![LICENSE](https://img.shields.io/github/license/DanceFengBot/nonebot-plugin-dancefengbot.svg)](./LICENSE)
 [![pypi](https://img.shields.io/pypi/v/nonebot-plugin-dancefengbot.svg)](https://pypi.python.org/pypi/nonebot-plugin-dancefengbot)
-[![python](https://img.shields.io/badge/python-3.10|3.11|3.12|3.13-blue.svg)](https://www.python.org)
+[![python](https://img.shields.io/badge/python-3.11|3.12|3.13|3.14-blue.svg)](https://www.python.org)
 [![uv](https://img.shields.io/badge/package%20manager-uv-black?style=flat-square&logo=uv)](https://github.com/astral-sh/uv)
 [![ruff](https://img.shields.io/badge/code%20style-ruff-black?style=flat-square&logo=ruff)](https://github.com/astral-sh/ruff)
 [![pre-commit](https://results.pre-commit.ci/badge/github/DanceFengBot/nonebot-plugin-dancefengbot/master.svg)](https://results.pre-commit.ci/latest/github/DanceFengBot/nonebot-plugin-dancefengbot/master)
@@ -266,6 +266,8 @@ gaodeMapKeys:
 | `DCF_DATA_DIR` | 同 `DCF_CONFIG_DIR` | 覆盖图片/字体等数据目录（NoneBot 版） |
 | `DCF_CACHE_DIR` | `<配置目录>/cache` | 覆盖图片缓存目录（NoneBot 版） |
 | `DCF_CONFIG_PATH` | 未设置 | 旧版变量，等价于 `DCF_CONFIG_DIR`（已弃用） |
+| `DCF_ADMINS` | 空 | 额外管理员 QQ 号，支持逗号 / 分号 / 空格分隔多个（如 `111111,222222`）；NoneBot 的 `SUPERUSERS` 同样生效。 |
+| `DCF_GAODE_API_KEY` | 空 | 高德地图 Web 服务 Key 的兜底配置；`ApiKeys.yml` 中已填写时以文件为准。 |
 | `DCF_SKIP_ASSETS_DOWNLOAD` | 未设置（素材缺失时自动下载） | 设为 `1` / `true` / `yes` / `on`（不区分大小写，忽略首尾空白）时跳过图片/字体自动下载。素材已齐全时不影响使用；素材缺失且跳过下载时，文字功能可用，图片功能暂不可用。 |
 
 旧版的文件日志 sink 与 `DANCEFENG_LOG_DIR` 已移除：插件不再添加、修改或删除任何日志

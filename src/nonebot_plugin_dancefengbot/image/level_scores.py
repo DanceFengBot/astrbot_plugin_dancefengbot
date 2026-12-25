@@ -3,13 +3,12 @@
 from __future__ import annotations
 
 import math
+import asyncio
 
 from ..token import Token
 from .common import (
-    BLACK,
-    TextEffect,
-    info_font,
-    draw_music_grid,
+    prefetch_covers,
+    render_ratio_card,
     prepare_ratio_card,
 )
 from ..core.logging import logger
@@ -40,8 +39,8 @@ class LevelScoresImage:
     @staticmethod
     async def generate(token: Token, level: int, pages: int) -> bytes | None:
         logger.debug(f"[分数列表图] 开始生成：userId={token.user_id} level={level} page={pages}")
-        drawer, _, lv_ratio, _ = await prepare_ratio_card(token, "Background4.png")
-        if drawer is None:
+        background, header_images, info, lv_ratio, _ = await prepare_ratio_card(token, "Background4.png")
+        if background is None:
             return None
 
         all_rank_list = await get_all_rank_list(token.bearer_token)
@@ -49,9 +48,17 @@ class LevelScoresImage:
         total_pages = _get_total_pages(all_rank_list, level)
         logger.debug(f"[分数列表图] level={level} 第{pages}/{total_pages}页，本页 {len(level_scores_list)} 首")
 
-        await draw_music_grid(drawer, level_scores_list, lv_ratio, dy_offset=0, max_rows=10)
+        await prefetch_covers(level_scores_list)
 
         avg1 = average(level_scores_list)
         extra = f"{level}分数列表\n战力：{avg1:.4f}\n第{pages}页，共{total_pages}页\n"
-        drawer.font(info_font()).color(BLACK).draw_text(extra, 720, 160, TextEffect().set_space_height(-6))
-        return drawer.get_image_bytes("png")
+        return await asyncio.to_thread(
+            render_ratio_card,
+            background,
+            header_images,
+            info,
+            token,
+            lv_ratio,
+            [(level_scores_list, 0, 10)],
+            extra,
+        )

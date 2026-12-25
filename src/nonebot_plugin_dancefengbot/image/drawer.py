@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import asyncio
 from pathlib import Path
 
 from PIL import Image, ImageDraw
@@ -32,6 +33,16 @@ def make_round_corner(img: Image.Image, arc_w: int, arc_h: int) -> Image.Image:
     return out
 
 
+def _decode(data: bytes) -> Image.Image:
+    """把图片字节解码为 RGBA（同步 CPU 操作，调用方需放进线程池）。"""
+    return Image.open(io.BytesIO(data)).convert("RGBA")
+
+
+def _open_path(path: Path) -> Image.Image:
+    """从本地文件读取 RGBA 图片（同步 I/O，调用方需放进线程池）。"""
+    return Image.open(path).convert("RGBA")
+
+
 async def read_image(source: str | None) -> Image.Image | None:
     """从 URL / 文件 / 相对路径读取图片，失败返回 ``None``。"""
     if not source:
@@ -45,9 +56,9 @@ async def read_image(source: str | None) -> Image.Image | None:
         data = await get_bytes_from_url(CDN_BASE + s)
     else:
         p = Path(s)
-        if p.exists():  # noqa: ASYNC240 - 仅一次轻量的本地存在性检查
+        if await asyncio.to_thread(p.exists):  # 存在性检查同样是同步 I/O
             try:
-                return Image.open(p).convert("RGBA")
+                return await asyncio.to_thread(_open_path, p)
             except Exception as exc:
                 logger.error(f"[图片读取] 本地图片打开失败：{p} | {exc}")
                 return None
@@ -56,7 +67,8 @@ async def read_image(source: str | None) -> Image.Image | None:
         logger.error(f"[图片读取] 图片下载失败，返回空：{s}")
         return None
     try:
-        return Image.open(io.BytesIO(data)).convert("RGBA")
+        # 解码是 CPU 密集操作，放到线程池避免阻塞事件循环
+        return await asyncio.to_thread(_decode, data)
     except Exception as exc:
         logger.error(f"[图片读取] 图片解码失败：{s} | {exc}")
         return None
