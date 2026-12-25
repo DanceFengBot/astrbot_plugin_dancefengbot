@@ -32,7 +32,8 @@ class UserRatioAP30Image:
         all_rank_list = await get_all_rank_list(token.bearer_token)
         ap30_list = get_sub_ap30_list(all_rank_list)
 
-        await prefetch_covers(ap30_list)
+        # 战力分析不访问 GitHub 封面索引
+        await prefetch_covers(ap30_list, allow_github=False)
 
         last = get_last_ratio(ratio_list, info)
         avg1 = average(ap30_list)

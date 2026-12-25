@@ -36,9 +36,9 @@ class UserRatioImage:
         rank15_list = get_sub_rank_15_list(all_rank_list)
         recent15_list = get_sub_recent_15_list(all_recent_list, False)
 
-        # 两段网格的封面一次性预取完，再进线程绘制
-        await prefetch_covers(rank15_list)
-        await prefetch_covers(recent15_list)
+        # 两段网格的封面一次性预取完，再进线程绘制；战力分析不访问 GitHub 封面索引
+        await prefetch_covers(rank15_list, allow_github=False)
+        await prefetch_covers(recent15_list, allow_github=False)
 
         last = get_last_ratio(ratio_list, info)
         avg1 = average(rank15_list)

@@ -7,6 +7,8 @@
 * 非官谱：``DanceCubeCover/Custom/CoverData.json``（字段 ``PicPath``）
 
 索引中找不到对应 id 时，退回官方接口 ``MusicData/GetInfo`` 提供的封面地址。
+调用方可以传入 ``allow_github=False`` 跳过远端 GitHub 索引，只使用官方接口
+和本地索引（战力分析图片采用这一模式）。
 所有网络请求均为异步，批量补齐封面时使用 ``asyncio`` 并发。
 """
 
@@ -152,17 +154,19 @@ async def _load_cover_index(official: bool, *, force: bool = False) -> dict[int,
     return index
 
 
-async def _resolve_cover_url(id: int) -> str:
+async def _resolve_cover_url(id: int, *, allow_github: bool = True) -> str:
     """按优先级解析封面地址。
 
     **官方优先，第三方兜底**：
 
     1. **官方排行榜缓存** —— 免 token，实时，覆盖在榜曲目（含新曲）
     2. **官方自制谱列表** —— 免 token，覆盖全部自制谱（含曲名）
-    3. **GitHub 索引** —— 第三方，补充已下架旧曲
+    3. **GitHub 索引** —— 第三方，补充已下架旧曲；``allow_github=False`` 时
+       跳过远端请求，只读本地封面索引 ``CoverData``
     4. **官方 GetInfo** —— 逐首查，当前 403，保留以便官方恢复后生效
 
-    前三级都是本地/内存读，几乎零开销；只有第 4 级才发网络请求。
+    排行榜缓存与本地索引是本地读；自制谱快照未命中时可能需要单曲查询，
+    GitHub 索引与官方 GetInfo 才会发起对应网络请求。
     """
     from .goods import fetch_one as goods_fetch_one
     from .goods import get_cover as goods_cover
@@ -187,21 +191,28 @@ async def _resolve_cover_url(id: int) -> str:
         logger.debug(f"[歌曲封面] id={id}（{kind}）取自官方自制谱接口")
         return goods_pic
 
-    # 3) GitHub 索引（含已下架旧曲）
-    # 两个索引都查，不完全依赖 is_official() 的判断——官方 ID 白名单可能滞后，
-    # 先按判定查主索引，没命中再查另一侧，成本只是一次字典查询。
     url = ""
-    if official:
-        url = (await _load_cover_index(True)).get(id, "")
-        if not url:
-            url = (await _load_cover_index(False)).get(id, "")
-    else:
-        url = (await _load_cover_index(False)).get(id, "")
-        if not url:
+    if allow_github:
+        # 3) GitHub 索引（含已下架旧曲）
+        # 两个索引都查，不完全依赖 is_official() 的判断——官方 ID 白名单可能滞后，
+        # 先按判定查主索引，没命中再查另一侧，成本只是一次字典查询。
+        if official:
             url = (await _load_cover_index(True)).get(id, "")
-    if url:
-        logger.debug(f"[歌曲封面] id={id}（{kind}）从 JSON 集取到封面：{url}")
-        return url
+            if not url:
+                url = (await _load_cover_index(False)).get(id, "")
+        else:
+            url = (await _load_cover_index(False)).get(id, "")
+            if not url:
+                url = (await _load_cover_index(True)).get(id, "")
+        if url:
+            logger.debug(f"[歌曲封面] id={id}（{kind}）从 JSON 集取到封面：{url}")
+            return url
+    else:
+        # 禁止访问 GitHub 时只用「更新官方曲目封面」保存的本地索引，不读远端索引缓存
+        url = read_local_cover_index().get(id, "")
+        if url:
+            logger.debug(f"[歌曲封面] id={id}（{kind}）取自本地封面索引")
+            return url
 
     # 4) 官方逐首接口（当前 403，官方恢复后自动生效）
     # 只对官谱试：自制谱走上面的单曲接口就够了，非官谱再查一次纯属浪费请求。
@@ -226,13 +237,14 @@ def is_cover_absent(id: int) -> bool:
     return not _get_img_path(id).exists()
 
 
-async def download_cover(id: int, url: str | None = None) -> None:
+async def download_cover(id: int, url: str | None = None, *, allow_github: bool = True) -> None:
     """下载 id 对应的封面到封面目录。
 
     默认按官谱 / 非官谱查对应 JSON 集解析地址；传入 ``url`` 时直接使用该地址
-    （供「更新官方曲目封面」批量下载时跳过索引查询）。
+    （供「更新官方曲目封面」批量下载时跳过索引查询）。``allow_github=False``
+    时解析地址不访问 GitHub 封面索引。
     """
-    cover_url = url or await _resolve_cover_url(id)
+    cover_url = url or await _resolve_cover_url(id, allow_github=allow_github)
     data = await get_bytes_from_url(cover_url) if cover_url else None
     if not data:
         logger.error(f"[歌曲封面] id={id} 封面下载失败，URL 无效：{cover_url!r}")
@@ -244,24 +256,28 @@ async def download_cover(id: int, url: str | None = None) -> None:
     logger.debug(f"[歌曲封面] id={id} 封面已保存：{target}")
 
 
-async def ensure_cover(id: int) -> bool:
-    """发现封面不存在时自动下载，返回本地是否已有可用封面。"""
+async def ensure_cover(id: int, *, allow_github: bool = True) -> bool:
+    """发现封面不存在时自动下载，返回本地是否已有可用封面。
+
+    ``allow_github=False`` 时禁用 GitHub 封面索引，其余封面来源不变。
+    """
     if not is_cover_absent(id):
         return True
     logger.debug(f"[歌曲封面] id={id} 本地缺失，尝试自动下载")
     try:
-        await download_cover(id)
+        await download_cover(id, allow_github=allow_github)
         return True
     except Exception as exc:
         logger.error(f"[歌曲封面] id={id} 自动下载失败：{exc}")
         return False
 
 
-async def ensure_covers(ids: Iterable[int], max_workers: int = 8) -> int:
+async def ensure_covers(ids: Iterable[int], max_workers: int = 8, *, allow_github: bool = True) -> int:
     """批量补齐缺失的封面（并发下载），返回成功补齐的数量。
 
     用于绘制歌曲网格前预取封面：一次性把缺失的封面下好，避免在绘制循环里
-    逐张串行等待网络。单个封面下载失败不影响其它封面。
+    逐张串行等待网络。单个封面下载失败不影响其它封面。``allow_github=False``
+    时所有封面都不访问 GitHub 索引。
     """
     missing: list[int] = []
     seen: set[int] = set()
@@ -279,7 +295,7 @@ async def ensure_covers(ids: Iterable[int], max_workers: int = 8) -> int:
 
     async def _one(music_id: int) -> bool:
         async with semaphore:
-            return await ensure_cover(music_id)
+            return await ensure_cover(music_id, allow_github=allow_github)
 
     results = await asyncio.gather(*(_one(music_id) for music_id in missing), return_exceptions=True)
     done = sum(1 for result in results if result is True)

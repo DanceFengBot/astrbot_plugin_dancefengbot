@@ -32,7 +32,8 @@ class UserRatioRecent30Image:
         all_recent_list = await get_all_recent_list(token.bearer_token)
         recent30_list = get_sub_recent_30_list(all_recent_list, False)
 
-        await prefetch_covers(recent30_list)
+        # 战力分析不访问 GitHub 封面索引
+        await prefetch_covers(recent30_list, allow_github=False)
 
         last = get_last_ratio(ratio_list, info)
         avg1 = average(recent30_list)

@@ -161,9 +161,12 @@ def draw_user_info_text(drawer: ImageDrawer, info, token, lv_ratio: int) -> None
     drawer.font(info_font()).draw_text(user_info_text, 245, 160, TextEffect().set_max_width(230).set_space_height(0))
 
 
-async def prefetch_covers(music_list: Sequence[RecordedMusicInfo]) -> None:
-    """绘制前预取缺失的封面（并发下载）。网络操作，必须在协程中先做完。"""
-    await ensure_covers(info.id for info in music_list)
+async def prefetch_covers(music_list: Sequence[RecordedMusicInfo], *, allow_github: bool = True) -> None:
+    """绘制前预取缺失的封面（并发下载）。网络操作，必须在协程中先做完。
+
+    ``allow_github=False`` 时只从官方接口/本地索引补封面，不访问 GitHub。
+    """
+    await ensure_covers((info.id for info in music_list), allow_github=allow_github)
 
 
 def draw_music_grid(
