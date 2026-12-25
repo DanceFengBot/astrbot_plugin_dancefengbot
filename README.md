@@ -2,7 +2,7 @@
 ## ✨ nonebot-plugin-dancefengbot ✨
 [![LICENSE](https://img.shields.io/github/license/DanceFengBot/nonebot-plugin-dancefengbot.svg)](./LICENSE)
 [![pypi](https://img.shields.io/pypi/v/nonebot-plugin-dancefengbot.svg)](https://pypi.python.org/pypi/nonebot-plugin-dancefengbot)
-[![python](https://img.shields.io/badge/python-3.10|3.11|3.12|3.13-blue.svg)](https://www.python.org)
+[![python](https://img.shields.io/badge/python-3.11|3.12|3.13|3.14-blue.svg)](https://www.python.org)
 [![uv](https://img.shields.io/badge/package%20manager-uv-black?style=flat-square&logo=uv)](https://github.com/astral-sh/uv)
 [![ruff](https://img.shields.io/badge/code%20style-ruff-black?style=flat-square&logo=ruff)](https://github.com/astral-sh/ruff)
 [![pre-commit](https://results.pre-commit.ci/badge/github/DanceFengBot/nonebot-plugin-dancefengbot/master.svg)](https://results.pre-commit.ci/latest/github/DanceFengBot/nonebot-plugin-dancefengbot/master)
@@ -195,9 +195,11 @@ gaodeMapKeys:
 
 | 变量 | 默认值 | 说明 |
 | --- | --- | --- |
+| `DCF_ADMINS` | `[]` | 额外管理员 QQ 号列表（JSON 数组），与位置无关；NoneBot 的 `SUPERUSERS` 同样生效。不配置时仅 `SUPERUSERS` 中的用户可执行管理员命令。 |
+| `DCF_GAODE_API_KEY` | 空 | 高德地图 Web 服务 Key 的兜底配置；`ApiKeys.yml` 中已填写时以文件为准。 |
 | `DCF_SKIP_ASSETS_DOWNLOAD` | 未设置（素材缺失时自动下载） | 设为 `1` / `true` / `yes` / `on`（不区分大小写，忽略首尾空白）时跳过图片/字体自动下载。素材已齐全时不影响使用；素材缺失且跳过下载时，文字功能可用，图片功能暂不可用。 |
 
-这是插件唯一直接读取的环境变量。旧版的 `DCF_CONFIG_DIR`、`DCF_DATA_DIR`、`DCF_CACHE_DIR`、
+以上均为可选。旧版的 `DCF_CONFIG_DIR`、`DCF_DATA_DIR`、`DCF_CACHE_DIR`、
 `DCF_CONFIG_PATH` 和 `DANCEFENG_LOG_DIR` 均已移除，不再生效；目录请使用下表的 localstore 变量配置。
 
 ### 目录环境变量（由 nonebot-plugin-localstore 读取）

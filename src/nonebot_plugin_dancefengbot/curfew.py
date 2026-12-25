@@ -29,7 +29,7 @@
   可配置多段；
 * ``delay``：每条指令开始处理前的随机延迟（秒），``min`` 与 ``max`` 相同则为固定
   延迟，均设为 0 可关闭延迟；
-* ``admin_bypass``：``true`` 时管理员（``config.ADMINS`` / ``SUPERUSERS``）
+* ``admin_bypass``：``true`` 时管理员（``DCF_ADMINS`` / ``SUPERUSERS``）
   在宵禁时段内仍可正常使用命令。
 
 时间按**运行机器的本地时区**判断。
