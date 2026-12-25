@@ -13,7 +13,7 @@ from nonebot import get_driver, on_request
 from nonebot.plugin import PluginMetadata
 from nonebot.adapters.onebot.v11 import Bot, FriendRequestEvent
 
-__version__ = "2026.12.20.1"
+__version__ = "2026.12.25"
 
 __plugin_meta__ = PluginMetadata(
     name="舞小枫",
