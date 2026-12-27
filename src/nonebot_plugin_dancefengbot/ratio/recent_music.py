@@ -28,6 +28,7 @@ class RecentMusicInfo(RecordedMusicInfo):
         record_time: str = "",
     ) -> None:
         if obj is not None:
+            record_time = obj.get("RecordTime", "")
             super().__init__(
                 obj.get("MusicID", 0),
                 obj.get("MusicName", ""),
@@ -38,17 +39,16 @@ class RecentMusicInfo(RecordedMusicInfo):
                 obj.get("PlayerScore", 0),
                 obj.get("ComboCount", 0),
                 obj.get("PlayerMiss", 0),
+                record_time,
             )
             self.perfect = obj.get("PlayerPerfect", 0)
             self.great = obj.get("PlayerGreat", 0)
             self.good = obj.get("PlayerGood", 0)
-            self.record_time = obj.get("RecordTime", "")
         else:
-            super().__init__(id, name, difficulty, level, level_type, accuracy, score, combo, miss)
+            super().__init__(id, name, difficulty, level, level_type, accuracy, score, combo, miss, record_time)
             self.perfect = perfect
             self.great = great
             self.good = good
-            self.record_time = record_time
 
     def is_official(self) -> bool:
         return is_official(self.id)

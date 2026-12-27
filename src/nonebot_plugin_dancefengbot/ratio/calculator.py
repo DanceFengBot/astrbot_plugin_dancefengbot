@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from typing import TypeVar
+from datetime import datetime
 
 from .recorded import RecordedMusicInfo
 from .rank_music import RankMusicInfo
@@ -14,6 +15,35 @@ from ..core.logging import logger
 _BASE = "https://dancedemo.shenghuayule.com/Dance"
 
 T = TypeVar("T", bound=RecordedMusicInfo)
+
+
+def _time_key(value: str) -> datetime:
+    """把游玩时间字符串解析成可比较的 datetime，解析不了排最后。"""
+    text = str(value or "").strip()
+    if not text:
+        return datetime.min
+    try:
+        return datetime.fromisoformat(text)
+    except ValueError:
+        pass
+    for fmt in (
+        "%Y-%m-%d %H:%M:%S.%f",
+        "%Y-%m-%d %H:%M:%S",
+        "%Y-%m-%d %H:%M",
+        "%Y-%m-%d",
+        "%Y/%m/%d %H:%M:%S",
+        "%Y/%m/%d",
+    ):
+        try:
+            return datetime.strptime(text, fmt)
+        except ValueError:
+            continue
+    return datetime.min
+
+
+def _ratio_time_key(info: RecordedMusicInfo) -> tuple[float, datetime]:
+    """战力倒序为主、游玩时间倒序为辅的排序键。"""
+    return (info.ratio, _time_key(info.record_time))
 
 
 def average(multi_info: list[T]) -> float:
@@ -85,12 +115,12 @@ def is_ratio_valid(music_info: RecordedMusicInfo) -> bool:
 
 
 def get_sub_rank_15_list(music_info_list: list[RankMusicInfo]) -> list[RankMusicInfo]:
-    music_info_list.sort(key=lambda m: m.ratio, reverse=True)
+    music_info_list.sort(key=_ratio_time_key, reverse=True)
     return [m for m in music_info_list if is_ratio_valid(m)][:15]
 
 
 def get_sub_rank_30_list(music_info_list: list[RankMusicInfo]) -> list[RankMusicInfo]:
-    music_info_list.sort(key=lambda m: m.ratio, reverse=True)
+    music_info_list.sort(key=_ratio_time_key, reverse=True)
     return [m for m in music_info_list if is_ratio_valid(m)][:30]
 
 
@@ -107,7 +137,7 @@ def get_sub_recent_30_list(music_info_list: list[RecentMusicInfo], official_only
 
 
 def get_sub_ap30_list(music_info_list: list[RankMusicInfo]) -> list[RankMusicInfo]:
-    music_info_list.sort(key=lambda m: m.ratio, reverse=True)
+    music_info_list.sort(key=_ratio_time_key, reverse=True)
     return [m for m in music_info_list if is_ratio_valid(m) and m.accuracy == 100.0][:30]
 
 

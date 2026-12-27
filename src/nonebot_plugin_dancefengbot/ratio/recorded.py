@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from .rating import compute_rating
 from .acc_grade import AccGrade
 
 
@@ -17,6 +18,7 @@ class RecordedMusicInfo:
         score: int,
         combo: int,
         miss: int,
+        record_time: str = "",
     ) -> None:
         self.id = id
         self.name = name
@@ -27,7 +29,8 @@ class RecordedMusicInfo:
         self.score = score
         self.combo = combo
         self.miss = miss
-        self.ratio = accuracy * (level + 2)
+        self.record_time = record_time
+        self.ratio = compute_rating(level, accuracy)
 
     @property
     def ratio_int(self) -> int:

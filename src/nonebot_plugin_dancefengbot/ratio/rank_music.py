@@ -19,6 +19,7 @@ class RankMusicInfo(RecordedMusicInfo):
             details.get("PlayerScore", 0),
             details.get("ComboCount", 0),
             details.get("PlayerMiss", 0),
+            details.get("RecordTime", ""),
         )
         self.ranking = details.get("MusicRanking", 0)
         self._is_official = owner_type == 1
