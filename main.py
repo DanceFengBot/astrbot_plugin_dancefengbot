@@ -236,8 +236,8 @@ class DanceFengBot(star.Star):
         # 每个用户一个取消信号；_wait_login_cancel 等它，取消时 set()
         self._login_cancel_events: dict[str, asyncio.Event] = {}
         # 手机号登录的中间状态：{uid: {builder, phone, stage, ts}}
-        # 不再用「等用户下一条消息」，改成 /图形验证码、/短信验证码 两条独立指令，
-        # 这样流程中断后可以凭指令重试，也不会把期间发的其它指令吞掉。
+        # 不再用「等用户下一条消息」，等待阶段直接回复验证码即可（见 dispatch_phone_code），
+        # 也保留 /图形验证码、/短信验证码 两条显式指令，这样流程中断后能凭指令重试。
         self._phone_state: dict[str, dict] = {}
         self._bg_stop = threading.Event()
         self._start_background_tasks()
@@ -250,7 +250,8 @@ class DanceFengBot(star.Star):
             return default
 
     @staticmethod
-    def _parse(text: str) -> tuple[str, str]:
+    def _strip_message(text: str) -> str:
+        """剥掉引用块、At 前缀和命令斜杠，返回消息正文。"""
         text = (text or "").strip()
         # 引用组件渲染为 [引用消息(昵称: 内容)]；仅剥离消息开头的完整引用块。
         while text.startswith("[引用消息"):
@@ -264,7 +265,11 @@ class DanceFengBot(star.Star):
         text = re.sub(r"^(?:\[At:[^\]]*\]\s*)+", "", text)
         if text.startswith(("/", "／")):
             text = text[1:].lstrip()
-        words = text.split(None, 1)
+        return text.strip()
+
+    @classmethod
+    def _parse(cls, text: str) -> tuple[str, str]:
+        words = cls._strip_message(text).split(None, 1)
         return (words[0].lower(), words[1].strip() if len(words) > 1 else "") if words else ("", "")
 
     def _is_admin(self, event: AstrMessageEvent) -> bool:
@@ -405,6 +410,35 @@ class DanceFengBot(star.Star):
             await event.send(_mc(format_family(entries, skipped) if entries or skipped else "你还没有发布过自制谱"))
 
     # ------------------------------------------------------------ 命令分发
+    @filter.event_message_type(filter.EventMessageType.ALL, priority=101)
+    async def dispatch_phone_code(self, event: AstrMessageEvent) -> None:
+        """手机号登录等验证码时，直接回复验证码即可。
+
+        私聊直接发；群聊里 @ 机器人时可不加斜杠，不 @ 时（开了全量消息）必须加 /。
+
+        独立 handler 而不是塞进 dispatch：实例路由守卫（platform_guard）优先级
+        是 100、白名单只认指令名，纯数字验证码会被当成未知指令拦掉。这里排在
+        守卫之前，只认领「该用户确有等待中的登录且格式吻合」的消息，其余原样放行。
+        """
+        if self.platform_instance and event.get_platform_id() != self.platform_instance:
+            return
+        state = self._phone_state_get(str(event.get_sender_id() or ""))
+        if state is None:
+            return
+        code = self._strip_message(event.message_str)
+        if not code or any(ch.isspace() for ch in code):
+            return
+        if state["stage"] == "graph":
+            if re.fullmatch(r"[0-9A-Za-z]{3,10}", code) is None:
+                return
+            event.stop_event()
+            await self._graph_login_code(event, code)
+        elif state["stage"] == "sms":
+            if re.fullmatch(r"\d{4,8}", code) is None:
+                return
+            event.stop_event()
+            await self._sms_login_code(event, code)
+
     @filter.event_message_type(filter.EventMessageType.ALL)
     async def dispatch(self, event: AstrMessageEvent) -> None:
         # 按实例隔离：配了 platform_instance 就只响应那一个机器人。
@@ -457,7 +491,8 @@ class DanceFengBot(star.Star):
                     "分数列表、歌曲成绩、查找舞立方、我的创作者信息、我的自制谱、"
                     "生成兑换码、兑换码全家桶、更新封面\n"
                     "手机号登录：首次私聊发「手机号登录 (手机号)」，之后直接发「手机号登录」复用；"
-                    "需要人工看图时用「图形验证码 xxxx」，收到短信后发「短信验证码 xxxx」"
+                    "需要人工看图时用「图形验证码 xxxx」或直接回复图形验证码，收到短信后发「短信验证码 xxxx」"
+                    "或直接回复短信验证码（群聊 @我 可直接回，不 @ 时加 /）"
                 )
             )
             return
@@ -737,7 +772,11 @@ class DanceFengBot(star.Star):
         path = save_generated_image(image, "LoginGraphCode", event.get_sender_id(), ext="gif")
         await event.send(
             MessageChain()
-            .message("自动识别没通过，麻烦你帮我看一下这张图：\n发「图形验证码 xxxx」；要退出就发「取消登录」")
+            .message(
+                "自动识别没通过，麻烦你帮我看一下这张图：\n"
+                "直接回复图形验证码（群聊 @我 可直接回，不 @ 时加 /，如 /1a2b3），"
+                "或发「图形验证码 xxxx」；要退出就发「取消登录」"
+            )
             .file_image(str(path))
         )
 
@@ -779,7 +818,11 @@ class DanceFengBot(star.Star):
             state["stage"] = "sms"
             state["ts"] = time.time()
             await event.send(
-                _mc("图形码已经自动过了，短信验证码已发送。\n直接发「短信验证码 1234」即可；退出用「取消登录」")
+                _mc(
+                    "图形码已经自动过了，短信验证码已发送。\n"
+                    "直接回复 1234（群聊 @我 可直接回，不 @ 时加 /），"
+                    "或发「短信验证码 1234」；退出用「取消登录」"
+                )
             )
             return
         if image is None:
@@ -796,14 +839,21 @@ class DanceFengBot(star.Star):
             return
         text = (code or "").strip()
         if not re.fullmatch(r"[0-9A-Za-z]{3,10}", text):
-            await event.send(_mc("图形验证码格式不对，形如「图形验证码 a1b2c」"))
+            await event.send(
+                _mc("图形验证码格式不对，直接回复或发「图形验证码 a1b2c」都行（群聊 @我 可直接回，不 @ 时加 /）")
+            )
             return
 
         builder: PhoneLoginBuilder = state["builder"]
         if await builder.get_sms_code(text):
             state["stage"] = "sms"
             state["ts"] = time.time()
-            await event.send(_mc("过了！短信验证码已发送，直接发「短信验证码 1234」；退出用「取消登录」"))
+            await event.send(
+                _mc(
+                    "过了！短信验证码已发送，直接回复 1234（群聊 @我 可直接回，不 @ 时加 /），"
+                    "或发「短信验证码 1234」；退出用「取消登录」"
+                )
+            )
             return
 
         # 图形码是一次性的，错了必须重新取一张再给用户看
@@ -823,14 +873,19 @@ class DanceFengBot(star.Star):
             return
         text = (code or "").strip()
         if not re.fullmatch(r"\d{4,8}", text):
-            await event.send(_mc("短信验证码是数字，形如「短信验证码 1234」"))
+            await event.send(
+                _mc("短信验证码是数字，直接回复或发「短信验证码 1234」都行（群聊 @我 可直接回，不 @ 时加 /）")
+            )
             return
 
         builder: PhoneLoginBuilder = state["builder"]
         token = await builder.login(text)
         if token is None:
             await event.send(
-                _mc("短信验证码错误或已过期，可以重发「短信验证码 1234」；要重收短信就重新发「手机号登录 (手机号)」")
+                _mc(
+                    "短信验证码错误或已过期，直接重发验证码或「短信验证码 1234」；"
+                    "要重收短信就重新发「手机号登录 (手机号)」"
+                )
             )
             return
         store.user_tokens_map[sid] = token
