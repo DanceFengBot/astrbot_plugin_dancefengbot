@@ -161,8 +161,7 @@ async def _apply_sms_code(matcher: Matcher, qq: str, state: dict, text: str) -> 
     token = await builder.login(text)
     if token is None:
         await matcher.finish(
-            "短信验证码错误或已过期，直接重发验证码或「短信验证码 1234」；"
-            "要重收短信就重新发「手机号登录 (手机号)」"
+            "短信验证码错误或已过期，直接重发验证码或「短信验证码 1234」；要重收短信就重新发「手机号登录 (手机号)」"
         )
 
     store.user_tokens_map[qq] = token
