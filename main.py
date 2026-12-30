@@ -417,8 +417,7 @@ class DanceFengBot(star.Star):
         私聊直接发；群聊里 @ 机器人时可不加斜杠，不 @ 时（开了全量消息）必须加 /。
 
         独立高优先级 handler 而不塞进 dispatch：验证码不是指令名，先一步认领只匹配
-        「该用户确有等待中的登录且格式吻合」的消息，其余原样放行；优先级高于本机
-        多实例部署用的 platform_guard（100），也不依赖它存在。
+        「该用户确有等待中的登录且格式吻合」的消息，其余原样放行。
         """
         if self.platform_instance and event.get_platform_id() != self.platform_instance:
             return
@@ -443,8 +442,7 @@ class DanceFengBot(star.Star):
     async def dispatch_redeem_code(self, event: AstrMessageEvent) -> None:
         """整条消息都是 15 位兑换码时逐个尝试，成功一个即停（与 NoneBot 侧一致）。
 
-        独立高优先级 handler：兑换码不是指令名，先一步认领；优先级高于本机多实例
-        部署用的 platform_guard（100），也不依赖它存在。兑换码区分大小写，保留原文。
+        独立高优先级 handler：兑换码不是指令名，先一步认领。兑换码区分大小写，保留原文。
         """
         if self.platform_instance and event.get_platform_id() != self.platform_instance:
             return
