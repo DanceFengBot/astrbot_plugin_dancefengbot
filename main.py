@@ -439,6 +439,39 @@ class DanceFengBot(star.Star):
             event.stop_event()
             await self._sms_login_code(event, code)
 
+    @filter.event_message_type(filter.EventMessageType.ALL, priority=101)
+    async def dispatch_redeem_code(self, event: AstrMessageEvent) -> None:
+        """整条消息都是 15 位兑换码时逐个尝试，成功一个即停（与 NoneBot 侧一致）。
+
+        同样排在实例路由守卫（priority 100）之前：兑换码不是白名单里的指令名，
+        不这样做群聊 @ 或私聊都会被守卫拦成无响应。兑换码区分大小写，保留原文。
+        """
+        if self.platform_instance and event.get_platform_id() != self.platform_instance:
+            return
+        tokens = self._strip_message(event.message_str).split()
+        if not tokens or not all(re.fullmatch(r"[0-9A-Za-z]{15}", tok) for tok in tokens):
+            return
+        event.stop_event()
+        await self._redeem_codes(event, tokens)
+
+    async def _redeem_codes(self, event: AstrMessageEvent, codes: list[str]) -> None:
+        token = await self._token(event)
+        if token is None:
+            return
+        for i, code in enumerate(codes[:24], start=1):
+            await event.send(_mc(f'#{i} 小枫在努力兑换 "{code}" ...'))
+            resp = await gain_music_by_code(token, code)
+            if resp is None:
+                logger.error(f"[兑换码] 第 {i} 个请求失败，中断兑换流程：code={code}")
+                return
+            if resp.status_code == 200:
+                logger.info(f"[兑换码] 第 {i} 个兑换成功：code={code}")
+                await event.send(_mc(f'"{code}"兑换成功啦！快去背包找找吧'))
+                return
+            logger.debug(f"[兑换码] 第 {i} 个失败，状态码 {resp.status_code}：code={code}")
+        logger.info(f"[兑换码] 全部兑换码均未成功，共 {min(len(codes), 24)} 个")
+        await event.send(_mc("好像都失效了💦💦\n换几个试试吧！"))
+
     @filter.event_message_type(filter.EventMessageType.ALL)
     async def dispatch(self, event: AstrMessageEvent) -> None:
         # 按实例隔离：配了 platform_instance 就只响应那一个机器人。
@@ -482,8 +515,6 @@ class DanceFengBot(star.Star):
         await self._handle(event, command, args)
 
     async def _handle(self, event: AstrMessageEvent, command: str, args: str) -> None:
-        is_code = len(command) == 15 and command.isalnum()
-
         if command == "help":
             await event.send(
                 _mc(
@@ -620,15 +651,6 @@ class DanceFengBot(star.Star):
             result = await token.refresh()
             store.save_tokens()
             await event.send(_mc("Token 已刷新" if result else "刷新失败，请重新登录"))
-            return
-
-        if is_code:
-            token = await self._token(event)
-            if token is None:
-                return
-            result = await gain_music_by_code(token, command.upper())
-            ok = result is not None and result.status_code == 200
-            await event.send(_mc("兑换成功！" if ok else "兑换码无效或请求失败"))
             return
 
         if command not in {"info", "ratio", "b30", "ap30", "r30", "分数列表", "歌曲成绩", "看看你的", "myri"}:
